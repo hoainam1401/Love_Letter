@@ -18,6 +18,10 @@ class GameInstance:
     selectedGuess: int
     valid: int  # track number of valid targets
     winners: list[str]  # list of winner names
+    winnerIndexes: list[int]
+    reservedCard: Card
+    removedCards: list[Card]
+    roundResolved: bool
 
     # these are avaiable in extended edition
     # jesterPair: tuple
@@ -28,12 +32,25 @@ class GameInstance:
     # count of currently chosen "Player"
     # chosenPlayerCount = 0
     def resetTable(self):
+        previousWinnerIndexes = [
+            index
+            for index in getattr(self, "winnerIndexes", [])
+            if 0 <= index < len(self.playerList)
+        ]
         self.playerCount = len(self.playerList)
         self.alivePlayerCount = len(self.playerList)
         for player in self.playerList:
             player.resetPlayer()
         self.cardPile = CardPile()
-        self.currPlayerIndex = random.choice(range(self.playerCount))
+        self.reservedCard = self.cardPile.draw()
+        self.removedCards = []
+        if self.playerCount == 2:
+            self.removedCards = [self.cardPile.draw() for _ in range(3)]
+        self.currPlayerIndex = (
+            random.choice(previousWinnerIndexes)
+            if previousWinnerIndexes
+            else random.choice(range(self.playerCount))
+        )
         self.currPlayer = self.playerList[self.currPlayerIndex]
         self.deal()
         self.printPlayerHands()
@@ -43,6 +60,8 @@ class GameInstance:
         self.selectedGuess = -1
         self.valid = 0
         self.winners = []
+        self.winnerIndexes = []
+        self.roundResolved = False
 
     def __init__(self, nameList: list[str]):
         print("----------------------------------------")
@@ -189,7 +208,7 @@ class GameInstance:
                 self.selectedCardIndex, self.selectedTargetIndex, self.selectedGuess
             )
         else:
-            self.currPlayer.discard(self.currPlayer.hand[self.selectedCardIndex])
+            self.currPlayer.discard(card)
             print("Card canceled due to no valid target!")
 
         # Reset selections
@@ -206,20 +225,22 @@ class GameInstance:
             # Don't auto-restart - let the UI handle it
 
     def isEndGame(self):
+        if self.roundResolved:
+            return True
         self.winners = []
+        self.winnerIndexes = []
         # Check if game should end
-        game_over = self.alivePlayerCount == 1 or self.remainingCount() < 2
+        game_over = self.alivePlayerCount <= 1 or self.remainingCount() < 2
 
         if not game_over:
             return False
 
-        # Determine winners
-        # winner is the sole survivor
+        # Determine winners: sole survivor, or highest surviving hand
         if self.alivePlayerCount == 1:
-            for player in self.playerList:
+            for index, player in enumerate(self.playerList):
                 if not player.isKO:
                     self.winners = [player.name]
-        # calculate who has the highest score (when deck runs out)
+                    self.winnerIndexes = [index]
         else:
             max_val = 0
             for player in self.playerList:
@@ -229,21 +250,19 @@ class GameInstance:
                     and player.hand[0].val > max_val
                 ):
                     max_val = player.hand[0].val
-
-            # Find all players with the max value
-            for player in self.playerList:
+            for index, player in enumerate(self.playerList):
                 if (
                     not player.isKO
                     and len(player.hand) > 0
                     and player.hand[0].val == max_val
                 ):
                     self.winners.append(player.name)
+                    self.winnerIndexes.append(index)
 
-        # Award tokens to winners
-        for player in self.playerList:
-            if player.name in self.winners:
-                player.winningTokenCount += 1
-
+        # Award tokens by index so duplicate display names cannot double-award
+        for index in self.winnerIndexes:
+            self.playerList[index].winningTokenCount += 1
+        self.roundResolved = True
         return True
 
     # play a card with extra parameters, provide infomations
@@ -365,11 +384,12 @@ class GameInstance:
     # choose a player (including self) to discard
     # their card and draw a new one
     def discard(self, chosenPlayer: Player):
-        isKO = chosenPlayer.discard(chosenPlayer.hand[0])
-        if not chosenPlayer.isKO:
-            self.draw(chosenPlayer)
-        else:
+        card = chosenPlayer.hand[0]
+        chosenPlayer.discard(card)
+        if card.name == "Princess":
             self.KO(chosenPlayer)
+        else:
+            self.draw(chosenPlayer)
 
     # for King Card
     # current player swaps hand with another player
@@ -382,9 +402,11 @@ class GameInstance:
 
     # for Princess Card and other KO cards
     def KO(self, chosenPlayer: Player):
+        if chosenPlayer.isKO:
+            return
         chosenPlayer.isKO = True
+        self.alivePlayerCount = max(0, self.alivePlayerCount - 1)
         print(f"Player {chosenPlayer.name} is out of the round!")
-        self.alivePlayerCount -= 1
 
 
 # play test

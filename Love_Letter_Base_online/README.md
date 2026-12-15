@@ -1,6 +1,6 @@
 # Love Letter Online
 
-A two-to-four-player Pygame version of Love Letter using a central Python TCP server. Players join private rooms with a shared alphanumeric room code.
+A two-to-four-player browser and Pygame version of Love Letter using an authoritative Python server. Players join private rooms with a shared alphanumeric room code.
 
 The first player creates the room and becomes its host. Only the host can start a game or request a rematch.
 
@@ -9,6 +9,8 @@ The first player creates the room and becomes its host. Only the host can start 
 The main playable online game consists of:
 
 - `server.py`: authoritative game server and room manager
+- `web_server.py`: website server and browser-to-game WebSocket bridge
+- `web/`: responsive browser client and complete game rules
 - `main.py`: Pygame network client
 - `game.py`, `card.py`, `card_pile.py`, and `player.py`: server-side game rules
 - `gui.py`: online screens plus shared presentation loaded from `../Love_Letter_Base_offline/gui.py`
@@ -20,6 +22,43 @@ Keep `Love_Letter_Base_online/` and `Love_Letter_Base_offline/` next to each oth
 - Python 3.12 or another version supported by Pygame 2.6.1
 - TCP connectivity from every player to the server on port `21011`
 - The full repository checkout, including the sibling offline folder
+
+The browser website does not use the sibling offline folder; that folder is only required by the Pygame client.
+
+## Play In A Browser
+
+Install and start the website from this directory:
+
+```bash
+cd Love_Letter_Base_online
+python -m pip install -r requirements.txt
+python web_server.py
+```
+
+Open `http://localhost:8000`. Other devices on the same network can open `http://YOUR-LAN-IP:8000`. The website starts the authoritative game server itself, so do not also run `server.py` on port `21011`.
+
+1. The host enters a name and room code and selects **Create table** (optionally listing it publicly), or selects **Quick match** to join/create a public table.
+2. Other players open the same website, enter the shared code or invite link (`/?room=CODE`), and select **Join table**. Open public tables are listed on the landing page.
+3. The host starts once two to four players are connected.
+4. **How to play** contains setup, round rules, special cases, and every card effect.
+
+The browser client reconnects to your seat after a refresh (30-second grace period), supports invite links, and requires every connected player to ready up before starting a rematch. A turn auto-plays after 90 seconds.
+
+### Publish The Website
+
+Run `web_server.py` on a VPS and allow inbound port `8000`, or put it behind a reverse proxy such as Caddy or nginx. A public deployment should use HTTPS; browsers automatically use secure WebSockets when the page is served over HTTPS.
+
+For example, to use another public port:
+
+```bash
+python web_server.py --port 8080
+```
+
+The health endpoint is available at `/health`. If `server.py` is already running locally, start only the web bridge with:
+
+```bash
+python web_server.py --external-game-server
+```
 
 Players using the packaged Windows EXE do not need Python or a repository checkout.
 
@@ -116,7 +155,26 @@ Replace `192.168.1.85` with the actual host address. All devices must be able to
 
 ## Play Across The Internet
 
-The server must have an address reachable by every player. There are three common options.
+### Temporary public link from your computer
+
+If you do not have a VPS, you can expose your local website with a free Cloudflare Quick Tunnel:
+
+```bash
+cd Love_Letter_Base_online
+./play-public.sh
+```
+
+The script installs `cloudflared` with Homebrew if needed, starts `web_server.py` bound to `127.0.0.1`, and prints a public `https://....trycloudflare.com` link. Share that link with your friends and keep the terminal open while playing. Press `Ctrl+C` to stop the server and close the link.
+
+Requirements and caveats:
+
+- Your computer must stay on and connected to the internet.
+- The public URL changes every time you start the script.
+- The quick tunnel needs no Cloudflare account, but it is a temporary public endpoint; use the **Copy invite link** button in a private room and only share it with your friends.
+
+### Server or Tailscale options
+
+The server must have an address reachable by every player. There are three common permanent/private options below.
 
 ### Public VPS
 
@@ -168,9 +226,9 @@ Restart `server.py` after updating its source because an already-running process
 3. Wait until at least two names appear under **CONNECTED PLAYERS**.
 4. The player marked **(HOST)** clicks **START GAME**.
 
-Room codes may contain only letters and numbers and are limited to 12 characters. A room supports two to four players. A game cannot be joined after it has started.
+Room codes may contain only letters and numbers and are limited to 12 characters. A room supports two to four players. Player names must be unique within a room (case-insensitive). A game cannot be joined after it has started unless you are reconnecting to your existing seat with the same session token.
 
-If the host leaves, the room closes. If another player leaves during a game, the remaining table returns to the lobby.
+If the host explicitly leaves the lobby, host duties transfer to the next player. If any player leaves during a game, the table returns to the lobby. An unexpected disconnect keeps the seat reserved for 30 seconds for browser reconnect.
 
 ## Configuration
 
@@ -203,13 +261,26 @@ If a different port is required, start the server with a small code/configuratio
 
 Use the same server address, port, and room code on every client. Room codes are case-insensitive because the client and server convert them to uppercase.
 
+## Tests
+
+Run the online rules and server integration tests from this directory:
+
+```bash
+python -m unittest test_online.py
+```
+
+The suite covers deck setup, card effects, duplicate names, idle-connection handling, reconnect tokens, host transfer, rematch voting, turn timeout, public rooms, and action errors.
+
 ## Main Files
 
 | Path | Purpose |
 | --- | --- |
 | `main.py` | Online Pygame client |
 | `server.py` | TCP room and game server |
+| `web_server.py` | aiohttp website, WebSocket bridge, `/api/rooms`, and `/health` |
+| `web/` | Static browser client |
 | `gui.py` | Network lobby UI and offline GUI adapter |
 | `LoveLetterOnline.spec` | PyInstaller configuration for the Windows client EXE |
 | `game.py` | Authoritative game rules |
+| `test_online.py` | Online rules and server tests |
 | `images/` | Card and UI images |

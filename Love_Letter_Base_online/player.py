@@ -1,10 +1,7 @@
-from card import Card
-
-
 class Player:
     name: str
-    hand: list[Card]
-    discardPile: list[Card]
+    hand: list
+    discardPile: list
     isKO: bool
     isProtected: bool
     hasPrince: int
@@ -14,26 +11,24 @@ class Player:
     winningTokenCount: int
 
     def resetPlayer(self):
-        self.hand: list[Card] = []
-        self.discardPile: list[Card] = []
-        self.isKO: bool = False
-        self.isProtected: bool = False
-        self.hasPrince: int = 0
-        self.hasKing: int = 0
-        self.hasCountess: int = 0
-        self.finalPoint: int = 0
+        self.hand = []
+        self.discardPile = []
+        self.isKO = False
+        self.isProtected = False
+        self.hasPrince = 0
+        self.hasKing = 0
+        self.hasCountess = 0
+        self.finalPoint = 0
 
     def __init__(self, name: str):
         self.name = name
-        self.winningTokenCount: int = 0
+        self.winningTokenCount = 0
         self.resetPlayer()
 
-    def discard(self, card: Card):
+    def discard(self, card):
         self.discardPile.append(card)
         self.hand.remove(card)
         self.syncHandFlags()
-        if card.name == "Princess":
-            self.isKO = True
 
     def syncHandFlags(self):
         self.hasPrince = sum(card.name == "Prince" for card in self.hand)
@@ -41,7 +36,4 @@ class Player:
         self.hasCountess = sum(card.name == "Countess" for card in self.hand)
 
     def showCards(self):
-        s = ""
-        for card in self.hand:
-            s += card.name + " "
-        return s
+        return " ".join(card.name for card in self.hand)

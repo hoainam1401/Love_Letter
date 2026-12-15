@@ -86,6 +86,13 @@ class NetworkClient:
         self.socket = None
 
 
+def _leaveNetwork(network):
+    if network is None:
+        return
+    network.send("leave")
+    network.close()
+
+
 def _order(snapshot):
     count = len(snapshot.get("nameList", []))
     localIndex = snapshot.get("posInList", 0)
@@ -175,6 +182,8 @@ async def main():
     message = ""
     notifications = []
     lastActionSeq = 0
+    lastRoundNumber = None
+    lastRematchVotes = None
     selectedCardIndex = -1
     selectedTargetIndex = None
     localState = None
@@ -195,7 +204,9 @@ async def main():
                     incoming = activeNetwork.messages.get_nowait()
                 except queue.Empty:
                     break
-                if incoming.get("type") == "snapshot":
+                if incoming.get("type") == "action_error":
+                    notifications.append(incoming.get("message", "Action not allowed."))
+                elif incoming.get("type") == "snapshot":
                     snapshot = incoming
                     roomCode = snapshot.get("roomCode", roomCode)
                     message = snapshot.get("message", "")
@@ -204,6 +215,16 @@ async def main():
                         screen = "LOBBY"
                     else:
                         screen = "GAME"
+                    roundNumber = snapshot.get("roundNumber")
+                    if lastRoundNumber is not None and roundNumber != lastRoundNumber:
+                        notifications.clear()
+                        lastActionSeq = 0
+                        lastRematchVotes = None
+                        selectedCardIndex = -1
+                        selectedTargetIndex = None
+                        localState = None
+                    if roundNumber is not None:
+                        lastRoundNumber = roundNumber
                     actionSeq = snapshot.get("actionSeq", 0)
                     if actionSeq > lastActionSeq and snapshot.get("lastAction"):
                         event = snapshot["lastAction"]
@@ -219,6 +240,14 @@ async def main():
                         selectedTargetIndex = None
                         localState = None
                     lastActionSeq = max(lastActionSeq, actionSeq)
+                    if phase == "GAME_ENDED":
+                        votes = tuple(snapshot.get("rematchVotes", []))
+                        if votes != lastRematchVotes:
+                            if snapshot.get("rematchReady"):
+                                notifications.append(
+                                    "You are ready. Waiting for other players..."
+                                )
+                            lastRematchVotes = votes
                 elif incoming.get("type") in ("error", "room_closed"):
                     message = incoming.get("message", "Connection error")
                     if network is not None:
@@ -226,11 +255,22 @@ async def main():
                     network = None
                     screen = "LOGIN"
                     snapshot = None
+                    notifications.clear()
+                    lastActionSeq = 0
+                    lastRoundNumber = None
+                    lastRematchVotes = None
                 elif incoming.get("type") == "disconnected":
                     if screen != "LOGIN":
                         message = incoming.get("message", "Server disconnected")
+                        if network is not None:
+                            network.close()
+                        network = None
                         screen = "LOGIN"
                         snapshot = None
+                        notifications.clear()
+                        lastActionSeq = 0
+                        lastRoundNumber = None
+                        lastRematchVotes = None
 
         view = None
         if snapshot is not None and snapshot.get("phase") != "LOBBY":
@@ -254,6 +294,11 @@ async def main():
                             host, port = _parseServerAddress(serverAddress)
                             network = NetworkClient(host, port)
                             network.connect(username, roomCode, mode)
+                            snapshot = None
+                            notifications.clear()
+                            lastActionSeq = 0
+                            lastRoundNumber = None
+                            lastRematchVotes = None
                             message = ""
                             screen = "LOBBY"
                         except (OSError, ValueError) as error:
@@ -264,16 +309,24 @@ async def main():
                 if action == "start":
                     network.send("start")
                 elif action == "back":
-                    network.close()
+                    _leaveNetwork(network)
                     network = None
                     snapshot = None
+                    notifications.clear()
+                    lastActionSeq = 0
+                    lastRoundNumber = None
+                    lastRematchVotes = None
                     screen = "LOGIN"
             elif screen == "GAME" and view is not None:
                 gameLog.handle_event(event, view.notifications, mousePos)
                 if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
-                    network.close()
+                    _leaveNetwork(network)
                     network = None
                     snapshot = None
+                    notifications.clear()
+                    lastActionSeq = 0
+                    lastRoundNumber = None
+                    lastRematchVotes = None
                     screen = "LOGIN"
                     continue
                 if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
@@ -316,12 +369,17 @@ async def main():
             elif screen == "GAME_END" and view is not None:
                 action = gameEndScreen.handle_event(event, view, mousePos)
                 if action == "play_again":
-                    network.send("rematch")
+                    if not snapshot.get("rematchReady"):
+                        network.send("rematch")
                     gameEndScreen.reset()
                 elif action == "menu":
-                    network.close()
+                    _leaveNetwork(network)
                     network = None
                     snapshot = None
+                    notifications.clear()
+                    lastActionSeq = 0
+                    lastRoundNumber = None
+                    lastRematchVotes = None
                     screen = "LOGIN"
 
         if screen == "LOGIN":
@@ -353,7 +411,7 @@ async def main():
         await asyncio.sleep(0)
 
     if network is not None:
-        network.close()
+        _leaveNetwork(network)
     pygame.quit()
 
 
