@@ -372,7 +372,7 @@ class Server:
         room = session.room
         if room is None:
             return
-        index = session.seatIndex
+        index = self._seatIndexFor(room, session)
         session.room = None
         session.seatIndex = None
         if self.rooms.get(room.code) is not room:
@@ -423,6 +423,9 @@ class Server:
             seat.disconnectTimer = None
         name = seat.nickname
         room.seats.pop(index)
+        for newIndex, remainingSeat in enumerate(room.seats):
+            if remainingSeat.session is not None:
+                remainingSeat.session.seatIndex = newIndex
         room.rematchVotes = {
             vote - 1 if vote > index else vote for vote in room.rematchVotes
         }
@@ -571,7 +574,12 @@ class Server:
                 if card.name == "Countess":
                     cardIndex = index
                     break
-        game.selectedCardIndex = cardIndex
+        else:
+            nonPrincess = [
+                index for index, card in enumerate(hand) if card.name != "Princess"
+            ]
+            if nonPrincess:
+                cardIndex = nonPrincess[0]
         card = hand[cardIndex]
         validTargets = [
             index for index in range(game.playerCount) if game.isValidTarget(index)
@@ -718,6 +726,22 @@ class Server:
         if cardName == "Guard":
             result = " and knocked them out" if knockedOut else " but guessed incorrectly"
             return f"{actorName} played Guard on {targetName}, guessed {guess}{result}."
+        if cardName == "Handmaid":
+            return f"{actorName} played Handmaid and is protected until their next turn."
+        if cardName == "Countess":
+            return f"{actorName} discarded the Countess."
+        if cardName == "Princess":
+            return f"{actorName} discarded the Princess and is out of the round."
+        if cardName == "Priest" and targetName:
+            return f"{actorName} looked at {targetName}'s card."
+        if cardName == "Baron" and targetName:
+            suffix = " A player was knocked out." if knockedOut else " The hands were tied."
+            return f"{actorName} compared hands with {targetName}.{suffix}"
+        if cardName == "Prince" and targetName:
+            suffix = " They were knocked out." if knockedOut else ""
+            return f"{actorName} made {targetName} discard their hand.{suffix}"
+        if cardName == "King" and targetName:
+            return f"{actorName} swapped hands with {targetName}."
         if targetName:
             return f"{actorName} played {cardName} on {targetName}."
         return f"{actorName} played {cardName}."
@@ -738,7 +762,6 @@ class Server:
         ):
             return "Invalid card selection"
 
-        game.selectedCardIndex = cardIndex
         card = game.currPlayer.hand[cardIndex]
         if (
             game.currPlayer.hasCountess
@@ -779,6 +802,7 @@ class Server:
         beforeKo = [player.isKO for player in game.playerList]
         beforeDiscards = [len(player.discardPile) for player in game.playerList]
 
+        game.selectedCardIndex = cardIndex
         game.selectedTargetIndex = targetIndex
         game.selectedGuess = guess
         game.valid = len(validTargets) if needsTarget else 1
@@ -794,7 +818,7 @@ class Server:
         if card.name == "Prince" and target is not None:
             if len(target.discardPile) > beforeDiscards[targetIndex]:
                 discardedCard = target.discardPile[-1].name
-            if target.hand:
+            if not target.isKO and target.hand:
                 drawnCard = target.hand[0].name
         targetName = target.name if target is not None else None
         room.actionSeq += 1

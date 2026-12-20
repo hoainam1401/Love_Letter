@@ -262,6 +262,64 @@ class OnlineServerTest(ServerTestBase):
         )
         self.assertEqual(playing["nameList"], ["Guest", "Third"])
 
+    def testSeatIndicesUpdateWhenHostLeavesLobby(self):
+        host, _ = self.join("Host", "ROOM")
+        guest, _ = self.join("Guest", "ROOM", mode="join")
+        host.wait_for(lambda m: m.get("type") == "snapshot" and m.get("nameList") == ["Host", "Guest"])
+
+        host.send({"type": "leave"})
+        host.close()
+        guest.wait_for(
+            lambda m: m.get("type") == "snapshot" and m.get("nameList") == ["Guest"]
+        )
+        room = self.server.rooms["ROOM"]
+        self.assertEqual(room.seats[0].session.seatIndex, 0)
+
+        self.server.disconnectGrace = 0.0
+        guest.close()
+        deadline = time.monotonic() + 2
+        while "ROOM" in self.server.rooms and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertNotIn("ROOM", self.server.rooms)
+
+    def testPrinceActionReportsDiscardedPrincessAndKnockout(self):
+        host, _ = self.join("Host", "ROOM")
+        guest, _ = self.join("Guest", "ROOM", mode="join")
+        host.wait_for(lambda m: m.get("type") == "snapshot" and m.get("nameList") == ["Host", "Guest"])
+        host.send({"type": "start"})
+        host.wait_for(lambda m: m.get("type") == "snapshot" and m.get("phase") == "PLAYING")
+        guest.wait_for(lambda m: m.get("type") == "snapshot" and m.get("phase") == "PLAYING")
+
+        with self.server.lock:
+            room = self.server.rooms["ROOM"]
+            game = room.game
+            for index, cardNames in enumerate([("Prince", "Guard"), ("Princess",)]):
+                player = game.playerList[index]
+                player.resetPlayer()
+                player.hand = [Card(name) for name in cardNames]
+                player.syncHandFlags()
+            game.currPlayerIndex = 0
+            game.currPlayer = game.playerList[0]
+            game.alivePlayerCount = 2
+            game.gameState = "WAITING_FOR_CARD"
+            game.roundResolved = False
+            room.cancelTurnTimer()
+            self.server._broadcast(room)
+        host.wait_for(lambda m: m.get("type") == "snapshot" and m.get("gameState") == "WAITING_FOR_CARD")
+
+        host.send({"type": "action", "cardIndex": 0, "targetIndex": 1, "guess": -1})
+        hostResult = host.wait_for(
+            lambda m: m.get("type") == "snapshot" and m.get("lastAction") is not None
+        )
+        guestResult = guest.wait_for(
+            lambda m: m.get("type") == "snapshot" and m.get("lastAction") is not None
+        )
+        self.assertEqual(hostResult["lastAction"]["discardedCard"], "Princess")
+        self.assertIsNone(hostResult["lastAction"]["drawnCard"])
+        self.assertIsNone(guestResult["lastAction"]["drawnCard"])
+        self.assertEqual(hostResult["playerStatus"], ["No Protection", "KO"])
+        self.assertEqual(hostResult["winners"], ["Host"])
+
     def testRematchRequiresEveryConnectedPlayer(self):
         host, _ = self.join("Host", "ROOM")
         guest, _ = self.join("Guest", "ROOM", mode="join")

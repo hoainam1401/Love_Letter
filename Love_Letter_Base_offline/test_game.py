@@ -167,6 +167,43 @@ class GameRulesTest(unittest.TestCase):
         self.assertNotIn(0, ai.knownCards[2])
         self.assertNotIn(1, ai.knownCards[2])
 
+    def testCancelPlayRestoresCardSelectionBeforeCardExecutes(self):
+        game = self.makeGame()
+        self.setTurn(game, 0, (("Guard", "Priest"), ("Baron",)))
+
+        with redirect_stdout(StringIO()):
+            game.selectCard(0)
+        self.assertEqual(game.gameState, "WAITING_FOR_TARGET")
+        self.assertTrue(game.cancelPlay())
+        self.assertEqual(game.gameState, "WAITING_FOR_CARD")
+        self.assertEqual(game.selectedCardIndex, -1)
+        self.assertEqual(
+            [card.name for card in game.playerList[0].hand],
+            ["Guard", "Priest"],
+        )
+
+        with redirect_stdout(StringIO()):
+            game.selectCard(0)
+            game.selectTarget(1)
+        self.assertEqual(game.gameState, "WAITING_FOR_GUESS")
+        self.assertTrue(game.cancelPlay())
+        self.assertEqual(game.gameState, "WAITING_FOR_CARD")
+        self.assertEqual(game.selectedTargetIndex, -1)
+        self.assertFalse(game.cancelPlay())
+
+    def testAiGuardAvoidsTargetingKnownAssassin(self):
+        game = self.makeGame(("Human", "AI", "Other"))
+        self.setTurn(
+            game,
+            1,
+            (("Baron",), ("Guard", "Priest"), ("Princess",)),
+        )
+        game.selectedCardIndex = 0
+        ai = AiController(3)
+        ai.knownCards[1][0] = "Assassin"
+
+        self.assertEqual(ai.chooseTarget(game, 1, "Guard", [0, 2]), 2)
+
     def testKingSwapBetweenAisStaysKnownOnlyToParticipants(self):
         game = self.makeGame(("Human", "First AI", "Second AI", "Other AI"))
         self.setTurn(

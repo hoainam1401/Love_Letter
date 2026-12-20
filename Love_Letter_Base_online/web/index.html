@@ -3,11 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#541d34">
+  <meta name="theme-color" content="#0b1220">
   <title>Love Letter — Play Online</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/style.css">
   <script src="/static/app.js" defer></script>
 </head>
@@ -76,7 +73,7 @@
 
     <section id="game" class="view hidden" aria-label="Game table">
       <div class="game-head">
-        <div><p class="eyebrow"><span id="table-kind">PRIVATE TABLE</span> · <span id="game-code"></span></p><h1 id="turn-title">The court awaits</h1></div>
+        <div><p class="eyebrow"><span id="table-kind">PRIVATE TABLE</span> · <span id="round-number">ROUND 1</span> · <span id="game-code"></span></p><h1 id="turn-title">The court awaits</h1></div>
         <div class="deck-count"><span id="deck-count">0</span><small>cards left</small></div>
       </div>
       <div class="table-layout">
@@ -87,9 +84,10 @@
         <div class="table-center">
           <div id="action-prompt" class="action-prompt">Waiting for the round…</div>
           <div id="turn-timer" class="turn-timer"></div>
+          <div class="turn-track" aria-hidden="true"><div id="turn-timer-fill"></div></div>
           <div id="target-picker" class="picker hidden"><h3>Choose a player</h3><div></div><button class="text-link cancel-action">Cancel</button></div>
-          <div id="guess-picker" class="picker hidden"><h3>Guess their card</h3><p>The Guard cannot guess another Guard.</p><div class="guess-buttons"></div><button class="text-link cancel-action">Cancel</button></div>
-          <div class="hand-area"><p>YOUR HAND</p><div id="hand" class="hand"></div></div>
+          <div id="guess-picker" class="picker hidden"><h3>Guess their card</h3><p>Choose a value from 2 to 8. The Guard cannot be guessed.</p><div class="guess-buttons"></div><button class="text-link cancel-action">Cancel</button></div>
+          <div class="hand-area"><p>YOUR HAND</p><div id="hand" class="hand"></div><p id="hand-hint" class="hand-hint">Hover a card to read its effect.</p></div>
         </div>
         <aside class="log-panel"><h2>Game log</h2><div id="game-log" aria-live="polite"></div></aside>
       </div>

@@ -1,10 +1,9 @@
 import asyncio
-import random
 
 import pygame
 
+from ai import AiController
 from card import CARD_VALUES
-from card_pile import CARD_COUNTS_EXT
 from game import GameInstance
 from gui import (
     FPS,
@@ -35,7 +34,8 @@ class LocalRoomGame:
         self.game = GameInstance(names)
         self.aiSpeed = "NORMAL"
         self.aiPaused = False
-        self.aiKnownCards = {index: {} for index in range(1, playerCount)}
+        self.ai = AiController(playerCount)
+        self.roundNumber = 1
         self.nextAiMoveAt = pygame.time.get_ticks() + AI_SPEEDS[self.aiSpeed]
         self.notifications = [f"Room {roomCode} created. Waiting for the first turn."]
         self.pendingAction = None
@@ -43,8 +43,9 @@ class LocalRoomGame:
 
     def reset(self):
         self.game.resetTable()
+        self.roundNumber += 1
         self.aiPaused = False
-        self.aiKnownCards = {index: {} for index in range(1, self.playerCount)}
+        self.ai.reset(self.playerCount)
         self.nextAiMoveAt = pygame.time.get_ticks() + AI_SPEEDS[self.aiSpeed]
         self.notifications = ["A new round has started."]
         self.pendingAction = None
@@ -92,6 +93,7 @@ class LocalRoomGame:
                 [card.name for card in player.hand] for player in self.game.playerList
             ],
             notifications=list(self.notifications),
+            roundNumber=self.roundNumber,
         )
 
     def toggleAiPaused(self):
@@ -204,6 +206,15 @@ class LocalRoomGame:
         self._finishAction()
         self._scheduleAi()
 
+    def cancelPendingAction(self):
+        if self.game.currPlayerIndex != HUMAN_INDEX or self.pendingAction is None:
+            return False
+        if not self.game.cancelPlay():
+            return False
+        self.pendingAction = None
+        self._notify("Selection cancelled. Choose a card.")
+        return True
+
     def updateAi(self):
         if self.game.gameState == "GAME_ENDED":
             return
@@ -270,97 +281,15 @@ class LocalRoomGame:
         self._scheduleAi()
 
     def _chooseAiCard(self):
-        player = self.game.currPlayer
-        if player.hasCountess and (player.hasPrince or player.hasKing):
-            for index, card in enumerate(player.hand):
-                if card.name == "Countess":
-                    return index
-
-        actorIndex = self.game.currPlayerIndex
-        knowledge = self.aiKnownCards[actorIndex]
-        scores = []
-        for index, card in enumerate(player.hand):
-            otherCard = player.hand[1 - index]
-            if card.name == "Princess":
-                score = -100
-            elif card.name == "Handmaid":
-                score = 9
-            elif card.name == "Guard":
-                knownTarget = any(
-                    name != "Guard" and self.game.isValidTarget(targetIndex)
-                    for targetIndex, name in knowledge.items()
-                )
-                score = 12 if knownTarget else 6
-            elif card.name == "Priest":
-                score = 7
-            elif card.name == "Baron":
-                score = 8 if otherCard.val >= 5 else 2
-            elif card.name == "Prince":
-                score = 11 if "Princess" in knowledge.values() else 7
-            elif card.name == "King":
-                score = 8 if otherCard.val <= 3 else 3
-            else:
-                score = 1
-            scores.append(score)
-
-        bestScore = max(scores)
-        choices = [index for index, score in enumerate(scores) if score == bestScore]
-        return random.choice(choices)
+        return self.ai.chooseCard(self.game, self.game.currPlayerIndex)
 
     def _chooseAiTarget(self, actorIndex, targets):
-        cardName = self.pendingAction["card"]
-        knowledge = self.aiKnownCards[actorIndex]
-        selectedCardIndex = self.game.selectedCardIndex
-        remainingCard = self.game.currPlayer.hand[1 - selectedCardIndex]
-        scores = {}
-        for targetIndex in targets:
-            knownCard = knowledge.get(targetIndex)
-            score = random.random()
-            if cardName == "Guard" and knownCard not in (None, "Guard"):
-                score += 100
-            elif cardName == "Priest" and knownCard is None:
-                score += 20
-            elif cardName == "Baron" and knownCard is not None:
-                difference = remainingCard.val - CARD_VALUES[knownCard]
-                score += 30 if difference > 0 else -30 if difference < 0 else 0
-            elif cardName == "Prince":
-                if targetIndex == actorIndex:
-                    score -= 25
-                    if remainingCard.name == "Princess":
-                        score -= 100
-                if knownCard == "Princess":
-                    score += 100
-                elif knownCard is not None:
-                    score += CARD_VALUES[knownCard]
-            elif cardName == "King" and knownCard is not None:
-                score += (CARD_VALUES[knownCard] - remainingCard.val) * 5
-            scores[targetIndex] = score
-        return max(scores, key=scores.get)
+        return self.ai.chooseTarget(
+            self.game, actorIndex, self.pendingAction["card"], targets
+        )
 
     def _chooseAiGuess(self, actorIndex, targetIndex):
-        knownCard = self.aiKnownCards[actorIndex].get(targetIndex)
-        if knownCard is not None and 2 <= CARD_VALUES[knownCard] <= 8:
-            return CARD_VALUES[knownCard]
-
-        remaining = dict(CARD_COUNTS_EXT)
-        for card in self.game.removedCards:
-            remaining[card.name] -= 1
-        for player in self.game.playerList:
-            for card in player.discardPile:
-                remaining[card.name] -= 1
-        for card in self.game.currPlayer.hand:
-            remaining[card.name] -= 1
-
-        guessable = {
-            name: count
-            for name, count in remaining.items()
-            if 2 <= CARD_VALUES[name] <= 8
-        }
-        bestCount = max(guessable.values())
-        guesses = [
-            CARD_VALUES[name] for name, count in guessable.items() if count == bestCount
-        ]
-        return random.choice(guesses)
+        return self.ai.chooseGuess(self.game, actorIndex, targetIndex)
 
     def _scheduleAi(self):
         if (
@@ -370,37 +299,9 @@ class LocalRoomGame:
             self.nextAiMoveAt = pygame.time.get_ticks() + AI_SPEEDS[self.aiSpeed]
 
     def _updateAiKnowledge(self, action):
-        actorIndex = action["actor"]
-        targetIndex = action["target"]
-        cardName = action["card"]
-
-        for knowledge in self.aiKnownCards.values():
-            if cardName == "King":
-                knowledge.pop(actorIndex, None)
-                knowledge.pop(targetIndex, None)
-            elif knowledge.get(actorIndex) == cardName:
-                knowledge.pop(actorIndex, None)
-            if cardName == "Prince":
-                knowledge.pop(targetIndex, None)
-            for playerIndex, player in enumerate(self.game.playerList):
-                if player.isKO:
-                    knowledge.pop(playerIndex, None)
-
-        if actorIndex != HUMAN_INDEX and targetIndex is not None:
-            target = self.game.playerList[targetIndex]
-            if cardName == "Priest" and target.hand:
-                self.aiKnownCards[actorIndex][targetIndex] = target.hand[0].name
-            elif cardName == "King" and target.hand:
-                self.aiKnownCards[actorIndex][targetIndex] = target.hand[0].name
-
-        if (
-            cardName == "King"
-            and targetIndex not in (None, HUMAN_INDEX)
-            and self.game.playerList[actorIndex].hand
-        ):
-            self.aiKnownCards[targetIndex][actorIndex] = (
-                self.game.playerList[actorIndex].hand[0].name
-            )
+        self.ai.observeResolvedAction(
+            self.game, action["actor"], action["card"], action["target"]
+        )
 
     def _finishAction(self):
         if self.pendingAction is None:
@@ -592,6 +493,7 @@ async def main():
     discardButtons = []
     aiControlButtons = []
     viewingDiscardIndex = None
+    showHelp = False
     running = True
 
     while running:
@@ -625,12 +527,27 @@ async def main():
                     gameLog.reset()
                     gameEndScreen.reset()
                     gameEffects.reset()
+                    viewingDiscardIndex = None
+                    showHelp = False
                     screen = SCREEN_GAME
             elif screen == SCREEN_GAME and roomGame is not None:
                 gameLog.handle_event(event, roomGame.notifications, mousePos)
                 if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+                    if showHelp:
+                        showHelp = False
+                        continue
                     roomGame = None
                     screen = SCREEN_PLAYER_SELECT
+                    continue
+                if event.type == pygame.KEYDOWN and event.key == pygame.K_h:
+                    showHelp = not showHelp
+                    continue
+                if (
+                    event.type == pygame.MOUSEBUTTONDOWN
+                    and event.button == 3
+                    and not showHelp
+                ):
+                    roomGame.cancelPendingAction()
                     continue
                 if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                     for action, value, rect in aiControlButtons:
@@ -639,28 +556,33 @@ async def main():
                                 roomGame.toggleAiPaused()
                             elif action == "speed":
                                 roomGame.setAiSpeed(value)
+                            elif action == "help":
+                                showHelp = not showHelp
+                            elif action == "cancel":
+                                roomGame.cancelPendingAction()
                             break
-                    if not gameEffects.isBusy():
-                        for index, rect in enumerate(cardRects):
+                    if not showHelp:
+                        if not gameEffects.isBusy():
+                            for index, rect in enumerate(cardRects):
+                                if rect.collidepoint(event.pos):
+                                    roomGame.selectCard(index)
+                                    break
+                            for playerIndex, rect in playerRects:
+                                if rect.collidepoint(event.pos):
+                                    roomGame.selectTarget(playerIndex)
+                                    break
+                            for number, rect in numberButtons:
+                                if rect.collidepoint(event.pos):
+                                    roomGame.selectGuess(number)
+                                    break
+                        for playerIndex, rect in discardButtons:
                             if rect.collidepoint(event.pos):
-                                roomGame.selectCard(index)
+                                viewingDiscardIndex = (
+                                    None
+                                    if viewingDiscardIndex == playerIndex
+                                    else playerIndex
+                                )
                                 break
-                        for playerIndex, rect in playerRects:
-                            if rect.collidepoint(event.pos):
-                                roomGame.selectTarget(playerIndex)
-                                break
-                        for number, rect in numberButtons:
-                            if rect.collidepoint(event.pos):
-                                roomGame.selectGuess(number)
-                                break
-                    for playerIndex, rect in discardButtons:
-                        if rect.collidepoint(event.pos):
-                            viewingDiscardIndex = (
-                                None
-                                if viewingDiscardIndex == playerIndex
-                                else playerIndex
-                            )
-                            break
             elif screen == SCREEN_GAME_END and roomGame is not None:
                 action = gameEndScreen.handle_event(event, roomGame.view(), mousePos)
                 if action == "play_again":
@@ -668,11 +590,14 @@ async def main():
                     gameLog.reset()
                     gameEndScreen.reset()
                     gameEffects.reset()
+                    viewingDiscardIndex = None
+                    showHelp = False
                     screen = SCREEN_GAME
                 elif action == "menu" or (
                     event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE
                 ):
                     roomGame = None
+                    showHelp = False
                     screen = SCREEN_PLAYER_SELECT
 
         if screen == SCREEN_LOGIN:
@@ -682,12 +607,13 @@ async def main():
         elif screen == SCREEN_GAME and roomGame is not None:
             for visualEvent in roomGame.popVisualEvents():
                 gameEffects.trigger(visualEvent, roomGame.aiSpeed)
-            if not gameEffects.isBusy():
+            if not showHelp and not gameEffects.isBusy():
                 roomGame.updateAi()
             for visualEvent in roomGame.popVisualEvents():
                 gameEffects.trigger(visualEvent, roomGame.aiSpeed)
 
             if roomGame.game.gameState == "GAME_ENDED" and not gameEffects.isBusy():
+                showHelp = False
                 screen = SCREEN_GAME_END
                 gameEndScreen.start(roomGame.view())
                 gameEndScreen.draw(roomGame.view())
@@ -707,6 +633,7 @@ async def main():
                     roomGame.aiSpeed,
                     gameEffects,
                     viewingDiscardIndex,
+                    showHelp=showHelp,
                 )
         elif screen == SCREEN_GAME_END and roomGame is not None:
             gameEndScreen.draw(roomGame.view())

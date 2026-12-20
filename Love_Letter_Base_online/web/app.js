@@ -28,6 +28,9 @@ let manualClose = false;
 let reconnectAttempts = 0;
 let reconnectTimer = null;
 let turnDeadline = 0;
+let turnTotalSeconds = 0;
+let lastRoomMessage = "";
+let actionPending = false;
 let log = [];
 
 function getStored(key) {
@@ -69,11 +72,64 @@ $$('[data-open-rules]').forEach(button => button.addEventListener("click", () =>
 $("#close-rules").addEventListener("click", () => rules.close());
 rules.addEventListener("click", event => { if (event.target === rules) rules.close(); });
 
+function cardMeta(name) {
+  return cards.find(card => card.name === name);
+}
+
+function setHandHint(text) {
+  const hint = $("#hand-hint");
+  if (hint) hint.textContent = text;
+}
+
+function defaultHandHint() {
+  if (snapshot?.phase === "PLAYING" && isMyTurn()) return "Choose a card to play. Hover a card to read its effect.";
+  return "Hover a card to read its effect.";
+}
+
 function resetAction() {
   pendingCard = null;
   pendingTarget = null;
+  actionPending = false;
   $("#target-picker").classList.add("hidden");
   $("#guess-picker").classList.add("hidden");
+  $$("[data-card]").forEach(button => button.classList.remove("selected"));
+  $$(".player.targetable").forEach(player => player.classList.remove("targetable"));
+  if (snapshot?.phase === "PLAYING") {
+    $("#action-prompt").textContent = isMyTurn() ? "Choose a card to play" : "Watch closely. Every card tells a story.";
+  }
+  setHandHint(defaultHandHint());
+}
+
+function updateActionPromptForSelection() {
+  if (pendingCard === null || !snapshot?.handName) return;
+  const cardName = snapshot.handName[pendingCard];
+  if (!$("#guess-picker").classList.contains("hidden")) {
+    const targetName = snapshot.nameList[pendingTarget] || "their";
+    $("#action-prompt").textContent = `Guess ${targetName}'s card value (2-8)`;
+  } else if (!$("#target-picker").classList.contains("hidden")) {
+    $("#action-prompt").textContent = `Choose a target for ${cardName}`;
+  }
+}
+
+function syncPendingUI() {
+  if (pendingCard === null || !snapshot?.handName) return;
+  if (!snapshot.handName[pendingCard]) {
+    resetAction();
+    return;
+  }
+  const selected = $(`#hand [data-card="${pendingCard}"]`);
+  if (selected) selected.classList.add("selected");
+  const cardName = snapshot.handName[pendingCard];
+  const meta = cardMeta(cardName);
+  if (meta) setHandHint(`${meta.name} (${meta.value}) — ${meta.text}`);
+  const pickerOpen = !$("#target-picker").classList.contains("hidden");
+  if (pickerOpen) {
+    const targets = legalTargets(cardName);
+    $$(".player").forEach(player => {
+      player.classList.toggle("targetable", targets.includes(Number(player.dataset.player)));
+    });
+  }
+  updateActionPromptForSelection();
 }
 
 function resetClientState() {
@@ -81,10 +137,18 @@ function resetClientState() {
   log = [];
   lastActionSeq = 0;
   lastRoundNumber = null;
+  lastRoomMessage = "";
   turnDeadline = 0;
+  turnTotalSeconds = 0;
+  actionPending = false;
   resetAction();
   $("#room-badge").classList.add("hidden");
   $("#turn-timer").textContent = "";
+  const fill = $("#turn-timer-fill");
+  if (fill) {
+    fill.style.width = "0%";
+    fill.classList.remove("danger");
+  }
 }
 
 function clearRoomStorage() {
@@ -93,14 +157,27 @@ function clearRoomStorage() {
 
 function updateTurnTimerDisplay() {
   const el = $("#turn-timer");
+  const fill = $("#turn-timer-fill");
   if (!snapshot || snapshot.phase !== "PLAYING" || !turnDeadline) {
     el.textContent = "";
+    if (fill) {
+      fill.style.width = "0%";
+      fill.classList.remove("danger");
+    }
     return;
   }
-  const seconds = Math.max(0, Math.ceil((turnDeadline - Date.now()) / 1000));
+  const remainingMs = Math.max(0, turnDeadline - Date.now());
+  const seconds = Math.ceil(remainingMs / 1000);
   el.textContent = seconds > 0 ? `Auto-play in ${seconds}s` : "Auto-playing…";
+  if (fill) {
+    const percent = turnTotalSeconds
+      ? Math.max(0, Math.min(100, (remainingMs / (turnTotalSeconds * 1000)) * 100))
+      : 0;
+    fill.style.width = `${percent}%`;
+    fill.classList.toggle("danger", seconds <= 10);
+  }
 }
-setInterval(updateTurnTimerDisplay, 500);
+setInterval(updateTurnTimerDisplay, 250);
 
 function closeSocketForLeave() {
   manualClose = true;
@@ -300,6 +377,7 @@ function handleMessage(message) {
     log = [];
     lastActionSeq = 0;
     resetAction();
+    lastRoomMessage = "";
   }
   lastRoundNumber = message.roundNumber;
 
@@ -309,20 +387,39 @@ function handleMessage(message) {
   }
   lastActionSeq = Math.max(lastActionSeq, message.actionSeq || 0);
 
+  const roomMessage = message.message || "";
+  if (roomMessage !== lastRoomMessage) {
+    if (message.phase !== "LOBBY" && roomMessage) {
+      log.push({text: roomMessage, secret: false});
+    }
+    lastRoomMessage = roomMessage;
+  }
+
   if (message.phase === "PLAYING" && message.turnSecondsLeft != null) {
     turnDeadline = Date.now() + Number(message.turnSecondsLeft) * 1000;
+    turnTotalSeconds = Math.max(1, Number(message.turnSecondsLeft));
   } else {
     turnDeadline = 0;
+    turnTotalSeconds = 0;
   }
   updateTurnTimerDisplay();
 
-  if (message.phase === "LOBBY") renderLobby();
-  else if (message.phase === "GAME_ENDED") renderEnd();
-  else renderGame();
+  if (message.phase === "LOBBY") {
+    showView("lobby");
+    renderLobby();
+  } else if (message.phase === "GAME_ENDED") {
+    resetAction();
+    showView("end");
+    renderEnd();
+  } else {
+    if (!isMyTurn()) resetAction();
+    else if (actionPending) resetAction();
+    showView("game");
+    renderGame();
+  }
 }
 
 function renderLobby() {
-  showView("lobby");
   $("#lobby-code").textContent = snapshot.roomCode;
   $("#lobby-kicker").textContent = snapshot.isPublic ? "PUBLIC TABLE" : "PRIVATE TABLE";
   $("#lobby-subtitle").textContent = snapshot.isPublic
@@ -356,8 +453,8 @@ function addActionToLog(action) {
 }
 
 function renderGame() {
-  showView("game");
   $("#table-kind").textContent = snapshot.isPublic ? "PUBLIC TABLE" : "PRIVATE TABLE";
+  $("#round-number").textContent = `ROUND ${snapshot.roundNumber || 1}`;
   $("#game-code").textContent = snapshot.roomCode;
   $("#deck-count").textContent = snapshot.remainingCount;
   const connected = snapshot.connected || snapshot.nameList.map(() => true);
@@ -368,46 +465,97 @@ function renderGame() {
     const status = snapshot.playerStatus[index];
     const discards = snapshot.discardPiles[index].map(card => card[0]).join(", ") || "None";
     const offline = connected[index] === false ? '<span class="offline">OFFLINE</span>' : "";
-    return `<article class="player ${index === snapshot.currIndex ? "current" : ""} ${index === snapshot.posInList ? "me" : ""} ${connected[index] === false ? "is-offline" : ""}"><div class="player-row"><b>${escapeHtml(name)}</b><span>♥ ${snapshot.winningTokenCountList[index]}</span></div><span class="status ${status.toLowerCase().replace(" ", "-")}">${statusText(status)}</span>${offline}<div class="discards">Played: ${escapeHtml(discards)}</div></article>`;
+    return `<article class="player ${index === snapshot.currIndex ? "current" : ""} ${index === snapshot.posInList ? "me" : ""} ${connected[index] === false ? "is-offline" : ""}" data-player="${index}"><div class="player-row"><b>${escapeHtml(name)}</b><span>♥ ${snapshot.winningTokenCountList[index]}</span></div><span class="status ${status.toLowerCase().replace(" ", "-")}">${statusText(status)}</span>${offline}<div class="discards">Played: ${escapeHtml(discards)}</div></article>`;
   }).join("");
-  $("#hand").innerHTML = snapshot.handName.map((name, index) => `<button class="card" data-card="${index}" ${!isMyTurn() ? "disabled" : ""}><img src="/images/${encodeURIComponent(name)}.png" alt="${name} card"><span>${cards.find(card => card.name === name)?.value || ""} · ${name}</span></button>`).join("");
-  $$("[data-card]").forEach(button => button.addEventListener("click", () => chooseCard(Number(button.dataset.card))));
+  $("#hand").innerHTML = snapshot.handName.map((name, index) => {
+    const meta = cardMeta(name);
+    return `<button class="card" data-card="${index}" ${!isMyTurn() ? "disabled" : ""} title="${escapeHtml(meta ? `${meta.name} (${meta.value}) — ${meta.text}` : name)}"><img src="/images/${encodeURIComponent(name)}.png" alt="${escapeHtml(name)} card"><span>${meta?.value || ""} · ${escapeHtml(name)}</span></button>`;
+  }).join("");
+  $$("[data-card]").forEach(button => {
+    const index = Number(button.dataset.card);
+    button.addEventListener("click", () => chooseCard(index));
+    button.addEventListener("mouseenter", () => showCardHint(index));
+    button.addEventListener("focus", () => showCardHint(index));
+    button.addEventListener("mouseleave", () => {
+      if (pendingCard === null) setHandHint(defaultHandHint());
+    });
+    button.addEventListener("blur", () => {
+      if (pendingCard === null) setHandHint(defaultHandHint());
+    });
+  });
   $("#game-log").innerHTML = log.slice().reverse().map(item => `<div class="log-entry ${item.secret ? "secret" : ""}">${escapeHtml(item.text)}</div>`).join("") || '<p class="log-entry">The round has begun.</p>';
+  setHandHint(defaultHandHint());
+  syncPendingUI();
+}
+
+function showCardHint(index) {
+  const name = snapshot?.handName?.[index];
+  const meta = cardMeta(name);
+  if (!meta) {
+    setHandHint(defaultHandHint());
+    return;
+  }
+  setHandHint(`${meta.name} (${meta.value}) — ${meta.text}`);
 }
 
 function legalTargets(cardName) {
   return snapshot.nameList.map((_, index) => index).filter(index => snapshot.playerStatus[index] === "No Protection" && (index !== snapshot.posInList || cardName === "Prince"));
 }
 function chooseCard(index) {
+  if (actionPending || !isMyTurn()) return;
   const name = snapshot.handName[index];
   if (snapshot.handName.includes("Countess") && (snapshot.handName.includes("Prince") || snapshot.handName.includes("King")) && name !== "Countess") {
     toast("You must play the Countess");
     return;
   }
   pendingCard = index;
+  pendingTarget = null;
+  $$("[data-card]").forEach(button => button.classList.toggle("selected", Number(button.dataset.card) === index));
+  showCardHint(index);
   if (["Guard", "Priest", "Baron", "Prince", "King"].includes(name) && legalTargets(name).length) {
-    const buttons = legalTargets(name).map(target => `<button class="target-button" data-target="${target}">${escapeHtml(snapshot.nameList[target])}</button>`).join("");
+    const targets = legalTargets(name);
+    const buttons = targets.map(target => `<button class="target-button" data-target="${target}">${escapeHtml(snapshot.nameList[target])}</button>`).join("");
     $("#target-picker div").innerHTML = buttons;
     $("#target-picker").classList.remove("hidden");
     $$("[data-target]").forEach(button => button.addEventListener("click", () => chooseTarget(Number(button.dataset.target))));
+    $$(".player").forEach(player => {
+      player.classList.toggle("targetable", targets.includes(Number(player.dataset.player)));
+    });
+    updateActionPromptForSelection();
   } else {
+    $("#action-prompt").textContent = `Playing ${name}…`;
     playCard(-1, -1);
   }
 }
 function chooseTarget(index) {
+  if (pendingCard === null || actionPending) return;
   pendingTarget = index;
   $("#target-picker").classList.add("hidden");
-  if (snapshot.handName[pendingCard] === "Guard") $("#guess-picker").classList.remove("hidden");
-  else playCard(index, -1);
+  $$(".player.targetable").forEach(player => player.classList.remove("targetable"));
+  const cardName = snapshot.handName[pendingCard];
+  if (cardName === "Guard") {
+    $("#guess-picker").classList.remove("hidden");
+    updateActionPromptForSelection();
+  } else {
+    $("#action-prompt").textContent = `Playing ${cardName} on ${snapshot.nameList[index]}…`;
+    playCard(index, -1);
+  }
 }
 function playCard(targetIndex, guess) {
-  if (pendingCard === null) return;
+  if (pendingCard === null || actionPending) return;
+  actionPending = true;
   send("action", {cardIndex: pendingCard, targetIndex, guess});
   $("#action-prompt").textContent = "Your message is on its way…";
 }
 $(".guess-buttons").innerHTML = cards.filter(card => card.value >= 2).map(card => `<button data-guess="${card.value}" title="${card.name}">${card.value}</button>`).join("");
 $$("[data-guess]").forEach(button => button.addEventListener("click", () => playCard(pendingTarget, Number(button.dataset.guess))));
 $$(".cancel-action").forEach(button => button.addEventListener("click", resetAction));
+$("#players").addEventListener("click", event => {
+  const player = event.target.closest(".player.targetable");
+  if (!player || pendingCard === null || actionPending) return;
+  if ($("#target-picker").classList.contains("hidden")) return;
+  chooseTarget(Number(player.dataset.player));
+});
 
 function renderEnd() {
   showView("end");

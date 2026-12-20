@@ -209,6 +209,18 @@ class GameInstance:
         # Now we have everything
         self.executeCardPlay()
 
+    def cancelPlay(self):
+        """Cancel a pending target/guess selection before the card is executed."""
+        if self.gameState not in ("WAITING_FOR_TARGET", "WAITING_FOR_GUESS"):
+            return False
+        self.selectedCardIndex = -1
+        self.selectedTargetIndex = -1
+        self.selectedTarget2Index = -1
+        self.selectedGuess = -1
+        self.valid = 0
+        self.gameState = "WAITING_FOR_CARD"
+        return True
+
     def executeCardPlay(self):
         """Execute the play with all collected information"""
         card = self.currPlayer.hand[self.selectedCardIndex]

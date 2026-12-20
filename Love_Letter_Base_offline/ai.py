@@ -29,7 +29,8 @@ class AiController:
                 score = 9
             elif card.name == "Guard":
                 knownTarget = any(
-                    name != "Guard" and game.isValidTarget(targetIndex)
+                    name not in ("Guard", "Assassin")
+                    and game.isValidTarget(targetIndex)
                     for targetIndex, name in knowledge.items()
                 )
                 score = 12 if knownTarget else 6
@@ -45,6 +46,28 @@ class AiController:
                 score = 11 if knownPrincessTarget else 7
             elif card.name == "King":
                 score = 8 if otherCard.val <= 3 else 3
+            elif card.name == "Assassin":
+                score = 4 if otherCard.name == "Princess" else 2
+            elif card.name == "Jester":
+                score = 4
+            elif card.name == "Cardinal":
+                score = 5
+            elif card.name == "Baroness":
+                score = 5
+            elif card.name == "Sycophant":
+                score = 3
+            elif card.name == "Count":
+                score = 4
+            elif card.name == "Constable":
+                score = 5
+            elif card.name == "Queen":
+                score = 6 if otherCard.val <= 3 else 2
+            elif card.name == "Bishop":
+                knownGuess = any(
+                    2 <= CARD_VALUES[name] <= 8 and game.isValidTarget(targetIndex)
+                    for targetIndex, name in knowledge.items()
+                )
+                score = 5 if knownGuess else 3
             else:
                 score = 1
             scores.append(score)
@@ -61,13 +84,19 @@ class AiController:
         for targetIndex in targets:
             knownCard = knowledge.get(targetIndex)
             score = self.rng.random()
-            if cardName == "Guard" and knownCard not in (None, "Guard"):
-                score += 100
-            elif cardName == "Priest" and knownCard is None:
+            if cardName == "Guard":
+                if knownCard == "Assassin":
+                    score -= 100
+                elif knownCard not in (None, "Guard"):
+                    score += 100
+            elif cardName in ("Priest", "Baroness") and knownCard is None:
                 score += 20
             elif cardName == "Baron" and knownCard is not None:
                 difference = remainingCard.val - CARD_VALUES[knownCard]
                 score += 30 if difference > 0 else -30 if difference < 0 else 0
+            elif cardName == "Queen" and knownCard is not None:
+                targetValue = CARD_VALUES[knownCard]
+                score += 30 if remainingCard.val < targetValue else -30 if remainingCard.val > targetValue else 0
             elif cardName == "Prince":
                 if targetIndex == actorIndex:
                     score -= 25
@@ -79,6 +108,14 @@ class AiController:
                     score += CARD_VALUES[knownCard]
             elif cardName == "King" and knownCard is not None:
                 score += (CARD_VALUES[knownCard] - remainingCard.val) * 5
+            elif cardName == "Bishop" and knownCard is not None:
+                if 2 <= CARD_VALUES[knownCard] <= 8:
+                    score += 80
+            elif cardName in ("Jester", "Sycophant") and knownCard is not None:
+                score += CARD_VALUES[knownCard] * 2
+            elif cardName == "Cardinal":
+                if knownCard is not None:
+                    score += CARD_VALUES[knownCard]
             scores[targetIndex] = score
         return max(scores, key=scores.get)
 
@@ -99,12 +136,19 @@ class AiController:
         guessable = {
             name: count
             for name, count in remaining.items()
-            if 2 <= CARD_VALUES[name] <= 8
+            if count > 0 and 2 <= CARD_VALUES[name] <= 8
         }
-        bestCount = max(guessable.values())
-        guesses = [
-            CARD_VALUES[name] for name, count in guessable.items() if count == bestCount
-        ]
+        if not guessable:
+            guesses = [
+                value for name, value in CARD_VALUES.items() if 2 <= value <= 8
+            ]
+        else:
+            bestCount = max(guessable.values())
+            guesses = [
+                CARD_VALUES[name]
+                for name, count in guessable.items()
+                if count == bestCount
+            ]
         return self.rng.choice(guesses)
 
     def observeResolvedAction(self, game, actorIndex, cardName, targetIndex):

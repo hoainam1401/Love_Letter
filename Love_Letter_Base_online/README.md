@@ -1,6 +1,6 @@
 # Love Letter Online
 
-A two-to-four-player browser and Pygame version of Love Letter using an authoritative Python server. Players join private rooms with a shared alphanumeric room code.
+A two-to-four-player browser and Pygame version of Love Letter using an authoritative Python server. Players join private rooms with a shared alphanumeric room code, list public tables, or use Quick Match. Both online clients use the same Balatro-inspired table styling as the offline game.
 
 The first player creates the room and becomes its host. Only the host can start a game or request a rematch.
 
@@ -10,10 +10,13 @@ The main playable online game consists of:
 
 - `server.py`: authoritative game server and room manager
 - `web_server.py`: website server and browser-to-game WebSocket bridge
-- `web/`: responsive browser client and complete game rules
+- `web/`: responsive static browser client, Balatro-style UI, card hints, and complete game rules
 - `main.py`: Pygame network client
 - `game.py`, `card.py`, `card_pile.py`, and `player.py`: server-side game rules
-- `gui.py`: online screens plus shared presentation loaded from `../Love_Letter_Base_offline/gui.py`
+- `gui.py`: online login/lobby screens plus shared presentation loaded from `../Love_Letter_Base_offline/gui.py`
+- `play-public.sh`: helper that starts the website through a temporary Cloudflare quick tunnel
+
+`Love_Letter_Backend/` and `Love_Letter_Frontend/` are a separate Django/React auth-profile experiment and are not used by the playable browser client in `web/`.
 
 Keep `Love_Letter_Base_online/` and `Love_Letter_Base_offline/` next to each other in the repository. The online client will not load its shared GUI if the offline folder is missing or moved.
 
@@ -42,7 +45,7 @@ Open `http://localhost:8000`. Other devices on the same network can open `http:/
 3. The host starts once two to four players are connected.
 4. **How to play** contains setup, round rules, special cases, and every card effect.
 
-The browser client reconnects to your seat after a refresh (30-second grace period), supports invite links, and requires every connected player to ready up before starting a rematch. A turn auto-plays after 90 seconds.
+The browser client reconnects to your seat after a refresh (30-second grace period), supports invite links, hover card hints, clickable target panels, and requires every connected player to ready up before starting a rematch. A turn auto-plays after 90 seconds.
 
 ### Publish The Website
 
@@ -80,8 +83,8 @@ GitHub stores the artifact for 30 days.
 
 1. Double-click `LoveLetterOnline.exe`.
 2. Enter the public server IP or DNS name in **SERVER ADDRESS**, for example `game.example.com:21011`.
-3. Enter a player name and room code.
-4. Click **CREATE ROOM** or **JOIN ROOM**.
+3. Enter a player name and room code (not needed for quick match).
+4. Click **CREATE ROOM**, **JOIN ROOM**, or **QUICK MATCH**.
 
 The EXE is the game client only. A reachable `server.py` process must still be running on a VPS, Tailscale network, or port-forwarded host.
 
@@ -122,7 +125,7 @@ Start two clients in separate terminals:
 python main.py
 ```
 
-The client defaults to `127.0.0.1:21011`, so no address configuration is needed when the server and clients run on the same computer.
+The client defaults to `127.0.0.1:21011`, so no address configuration is needed when the server and clients run on the same computer. In the Pygame login screen, one player creates a room and the other joins with the same room code, or click **QUICK MATCH** to join a public table without a room code. The host clicks **START GAME** once at least two players are connected.
 
 ## Play On A Local Network
 
@@ -221,10 +224,10 @@ Restart `server.py` after updating its source because an already-running process
 
 ## Create And Join A Room
 
-1. The first player enters a name and room code, then clicks **CREATE ROOM**.
-2. Other players enter their names and the exact same room code, then click **JOIN ROOM**.
-3. Wait until at least two names appear under **CONNECTED PLAYERS**.
-4. The player marked **(HOST)** clicks **START GAME**.
+1. The first player enters a name and room code, then clicks **CREATE ROOM**. For a public table, use **QUICK MATCH** instead (no room code needed).
+2. Other players enter their names and the exact same room code, then click **JOIN ROOM**, or use **QUICK MATCH** to join an existing public table.
+3. Wait until at least two seats are connected. The Pygame lobby shows seat cards labeled **HOST**, **YOU**, and **CONNECTED** (or **RECONNECTING**); the browser lobby lists connected players and marks the host.
+4. The host (marked **HOST**) clicks **START GAME**.
 
 Room codes may contain only letters and numbers and are limited to 12 characters. A room supports two to four players. Player names must be unique within a room (case-insensitive). A game cannot be joined after it has started unless you are reconnecting to your existing seat with the same session token.
 
@@ -239,7 +242,7 @@ The server address can be entered directly on the login screen. When running fro
 | `LOVE_LETTER_HOST` | `127.0.0.1` | Server IP address or DNS name |
 | `LOVE_LETTER_PORT` | `21011` | Server TCP port |
 
-If a different port is required, start the server with a small code/configuration change because `server.py` currently starts on port `21011`. All clients must use the same port.
+The standalone `server.py` starts on port `21011`; changing that port requires a small code/configuration change because it has no port flag. In browser mode, `web_server.py --port 8080` changes the website port and `--tcp-port 21012` changes the internal game server port (Pygame clients connecting to that internal server must use the matching port). All clients must agree on the server port.
 
 ## Troubleshooting
 
@@ -252,9 +255,9 @@ If a different port is required, start the server with a small code/configuratio
 
 ### The start button is missing
 
-- At least two players must be listed in the room.
-- Only the player who clicked **CREATE ROOM** can start.
-- The room creator is marked **(HOST)**.
+- At least two players must be connected in the room.
+- Only the host (the player marked **HOST**, or the room creator) can start.
+- All seats must be connected; wait for any **RECONNECTING** player to return.
 - Restart an old server process after pulling or changing code.
 
 ### Players see different rooms
@@ -269,7 +272,7 @@ Run the online rules and server integration tests from this directory:
 python -m unittest test_online.py
 ```
 
-The suite covers deck setup, card effects, duplicate names, idle-connection handling, reconnect tokens, host transfer, rematch voting, turn timeout, public rooms, and action errors.
+The suite covers deck setup, card effects, duplicate names, idle-connection handling, reconnect tokens, host transfer, seat-index cleanup, rematch voting, turn timeout, public rooms, action errors, and Prince knockout action details.
 
 ## Main Files
 
@@ -278,8 +281,9 @@ The suite covers deck setup, card effects, duplicate names, idle-connection hand
 | `main.py` | Online Pygame client |
 | `server.py` | TCP room and game server |
 | `web_server.py` | aiohttp website, WebSocket bridge, `/api/rooms`, and `/health` |
-| `web/` | Static browser client |
-| `gui.py` | Network lobby UI and offline GUI adapter |
+| `web/` | Static Balatro-style browser client |
+| `gui.py` | Online login/lobby screens and shared offline GUI adapter |
+| `play-public.sh` | Temporary Cloudflare quick-tunnel launcher for the website |
 | `LoveLetterOnline.spec` | PyInstaller configuration for the Windows client EXE |
 | `game.py` | Authoritative game rules |
 | `test_online.py` | Online rules and server tests |
