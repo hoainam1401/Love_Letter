@@ -63,7 +63,7 @@ The browser game is an installable web app that can run on a free/low-cost cloud
 3. Share the generated `https://....onrender.com` link. Players open it, optionally click **Install app** (or **Add to Home Screen**), and click **Play now — Quick Match** or **Create table**.
 4. For a private game, the host copies the invite link and friends open it to join automatically.
 
-The free Render plan sleeps when idle, so the first visit may take up to a minute; match state is in memory and resets on restart. See the [online game guide](Love_Letter_Base_online/README.md#deploy-online-for-friends-render-free) for Docker and VPS options.
+The free Render plan sleeps when idle, so the first visit may take up to a minute; match state is in memory and resets on restart. See the [online game guide](Love_Letter_Base_online/README.md#recommended-deploy-online-and-share-one-link) for Docker and VPS options.
 
 ## Start The Online Server Locally
 
