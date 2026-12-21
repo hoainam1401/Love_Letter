@@ -1,3 +1,5 @@
+"""Per-player round state and hand helpers for the offline game."""
+
 from card import Card
 
 
@@ -16,23 +18,23 @@ class Player:
     finalPoint: int
     winningTokenCount: int
 
-    def resetPlayer(self):
-        self.hand: list[Card] = []
-        self.discardPile: list[Card] = []
-        self.isKO: bool = False
-        self.isProtected: bool = False
-        self.hasPrince: int = 0
-        self.hasKing: int = 0
-        self.hasCountess: int = 0
-        self.hasAssassin: bool = False
-        self.hasCount: int = 0
-        self.hasConstable: bool = False
-        self.finalPoint: int = 0
-
     def __init__(self, name: str):
         self.name = name
-        self.winningTokenCount: int = 0
+        self.winningTokenCount = 0
         self.resetPlayer()
+
+    def resetPlayer(self):
+        self.hand = []
+        self.discardPile = []
+        self.isKO = False
+        self.isProtected = False
+        self.hasPrince = 0
+        self.hasKing = 0
+        self.hasCountess = 0
+        self.hasAssassin = False
+        self.hasCount = 0
+        self.hasConstable = False
+        self.finalPoint = 0
 
     def discard(self, card: Card):
         self.discardPile.append(card)
@@ -44,8 +46,5 @@ class Player:
         self.hasKing = sum(card.name == "King" for card in self.hand)
         self.hasCountess = sum(card.name == "Countess" for card in self.hand)
 
-    def showCards(self):
-        s = ""
-        for card in self.hand:
-            s += card.name + " "
-        return s
+    def showCards(self) -> str:
+        return " ".join(card.name for card in self.hand)

@@ -1,4 +1,7 @@
+"""Shuffled draw pile for the online standard deck."""
+
 import random
+
 from card import Card
 
 CARD_COUNTS = {
@@ -17,16 +20,16 @@ class CardPile:
     cardList: list[Card]
 
     def __init__(self):
-        self.cardList = []
-        for name, count in CARD_COUNTS.items():
-            self.cardList.extend(Card(name) for _ in range(count))
+        self.cardList = [
+            Card(name) for name, count in CARD_COUNTS.items() for _ in range(count)
+        ]
         random.shuffle(self.cardList)
 
-    def draw(self):
+    def draw(self) -> Card:
         return self.cardList.pop()
 
     def printAll(self):
-        if len(self.cardList) > 0:
+        if self.cardList:
             print([card.name for card in self.cardList])
         else:
             print("Card pile is empty.")

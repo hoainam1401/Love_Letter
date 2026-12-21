@@ -1,4 +1,7 @@
+"""Shuffled draw pile for the offline extended deck."""
+
 import random
+
 from card import Card
 
 CARD_COUNTS = {
@@ -34,36 +37,19 @@ CARD_COUNTS_EXT = {
 
 
 class CardPile:
-    # Base game will have 16 cards
-    cardList: list[Card]  # FIXED: Removed default [] to avoid shared state
-
-    # totalCards: int = 0
+    cardList: list[Card]
 
     def __init__(self):
-        # FIXED: Initialize cardList as instance variable
-        self.cardList = []
-        # Available in extended game
-        # guardCount = Guard.maxAvailable if playerCount >= 5 else Guard.maxAvailableLess
-
-        # Standard
-        # for name, count in CARD_COUNTS.items():
-        #     self.cardList.extend(Card(name) for _ in range(count))
-
-        # Extended
-        for name, count in CARD_COUNTS_EXT.items():
-            self.cardList.extend(Card(name) for _ in range(count))
+        self.cardList = [
+            Card(name) for name, count in CARD_COUNTS_EXT.items() for _ in range(count)
+        ]
         random.shuffle(self.cardList)
-        # print("Card pile initiated:")
-        # self.printAll()
 
-    def draw(self):
+    def draw(self) -> Card:
         return self.cardList.pop()
 
     def printAll(self):
-        if len(self.cardList) > 0:
-            strList = []
-            for card in self.cardList:
-                strList.append(card.name)
-            print(strList)
+        if self.cardList:
+            print([card.name for card in self.cardList])
         else:
             print("Card pile is empty.")

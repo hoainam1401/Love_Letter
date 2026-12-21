@@ -46,7 +46,9 @@ class TestClient:
         if token is not None:
             payload["sessionToken"] = token
         self.send(payload)
-        return self.wait_for(lambda message: message.get("type") in ("snapshot", "error"))
+        return self.wait_for(
+            lambda message: message.get("type") in ("snapshot", "error")
+        )
 
     def close(self):
         try:
@@ -167,6 +169,7 @@ class ServerTestBase(unittest.TestCase):
         message = client.join(nickname, roomCode, mode, token, public)
         return client, message
 
+
 class OnlineServerTest(ServerTestBase):
     def testIdleConnectionDoesNotBlockJoins(self):
         idle = socket.create_connection(("127.0.0.1", self.port), timeout=3)
@@ -209,7 +212,10 @@ class OnlineServerTest(ServerTestBase):
     def testReconnectWithTokenRestoresSeatDuringGame(self):
         host, _ = self.join("Host", "ROOM", token="host-token")
         guest, _ = self.join("Guest", "ROOM", mode="join", token="guest-token")
-        host.wait_for(lambda m: m.get("type") == "snapshot" and m.get("nameList") == ["Host", "Guest"])
+        host.wait_for(
+            lambda m: m.get("type") == "snapshot"
+            and m.get("nameList") == ["Host", "Guest"]
+        )
 
         host.send({"type": "start"})
         playing = host.wait_for(
@@ -240,7 +246,10 @@ class OnlineServerTest(ServerTestBase):
     def testHostLeavingLobbyTransfersHost(self):
         host, _ = self.join("Host", "ROOM")
         guest, _ = self.join("Guest", "ROOM", mode="join")
-        host.wait_for(lambda m: m.get("type") == "snapshot" and m.get("nameList") == ["Host", "Guest"])
+        host.wait_for(
+            lambda m: m.get("type") == "snapshot"
+            and m.get("nameList") == ["Host", "Guest"]
+        )
 
         host.send({"type": "leave"})
         host.close()
@@ -265,7 +274,10 @@ class OnlineServerTest(ServerTestBase):
     def testSeatIndicesUpdateWhenHostLeavesLobby(self):
         host, _ = self.join("Host", "ROOM")
         guest, _ = self.join("Guest", "ROOM", mode="join")
-        host.wait_for(lambda m: m.get("type") == "snapshot" and m.get("nameList") == ["Host", "Guest"])
+        host.wait_for(
+            lambda m: m.get("type") == "snapshot"
+            and m.get("nameList") == ["Host", "Guest"]
+        )
 
         host.send({"type": "leave"})
         host.close()
@@ -285,10 +297,17 @@ class OnlineServerTest(ServerTestBase):
     def testPrinceActionReportsDiscardedPrincessAndKnockout(self):
         host, _ = self.join("Host", "ROOM")
         guest, _ = self.join("Guest", "ROOM", mode="join")
-        host.wait_for(lambda m: m.get("type") == "snapshot" and m.get("nameList") == ["Host", "Guest"])
+        host.wait_for(
+            lambda m: m.get("type") == "snapshot"
+            and m.get("nameList") == ["Host", "Guest"]
+        )
         host.send({"type": "start"})
-        host.wait_for(lambda m: m.get("type") == "snapshot" and m.get("phase") == "PLAYING")
-        guest.wait_for(lambda m: m.get("type") == "snapshot" and m.get("phase") == "PLAYING")
+        host.wait_for(
+            lambda m: m.get("type") == "snapshot" and m.get("phase") == "PLAYING"
+        )
+        guest.wait_for(
+            lambda m: m.get("type") == "snapshot" and m.get("phase") == "PLAYING"
+        )
 
         with self.server.lock:
             room = self.server.rooms["ROOM"]
@@ -305,7 +324,10 @@ class OnlineServerTest(ServerTestBase):
             game.roundResolved = False
             room.cancelTurnTimer()
             self.server._broadcast(room)
-        host.wait_for(lambda m: m.get("type") == "snapshot" and m.get("gameState") == "WAITING_FOR_CARD")
+        host.wait_for(
+            lambda m: m.get("type") == "snapshot"
+            and m.get("gameState") == "WAITING_FOR_CARD"
+        )
 
         host.send({"type": "action", "cardIndex": 0, "targetIndex": 1, "guess": -1})
         hostResult = host.wait_for(
@@ -323,10 +345,17 @@ class OnlineServerTest(ServerTestBase):
     def testRematchRequiresEveryConnectedPlayer(self):
         host, _ = self.join("Host", "ROOM")
         guest, _ = self.join("Guest", "ROOM", mode="join")
-        host.wait_for(lambda m: m.get("type") == "snapshot" and m.get("nameList") == ["Host", "Guest"])
+        host.wait_for(
+            lambda m: m.get("type") == "snapshot"
+            and m.get("nameList") == ["Host", "Guest"]
+        )
         host.send({"type": "start"})
-        host.wait_for(lambda m: m.get("type") == "snapshot" and m.get("phase") == "PLAYING")
-        guest.wait_for(lambda m: m.get("type") == "snapshot" and m.get("phase") == "PLAYING")
+        host.wait_for(
+            lambda m: m.get("type") == "snapshot" and m.get("phase") == "PLAYING"
+        )
+        guest.wait_for(
+            lambda m: m.get("type") == "snapshot" and m.get("phase") == "PLAYING"
+        )
 
         with self.server.lock:
             room = self.server.rooms["ROOM"]
@@ -337,8 +366,12 @@ class OnlineServerTest(ServerTestBase):
             room.game.playerList[0].winningTokenCount += 1
             room.cancelTurnTimer()
             self.server._broadcast(room)
-        host.wait_for(lambda m: m.get("type") == "snapshot" and m.get("phase") == "GAME_ENDED")
-        guest.wait_for(lambda m: m.get("type") == "snapshot" and m.get("phase") == "GAME_ENDED")
+        host.wait_for(
+            lambda m: m.get("type") == "snapshot" and m.get("phase") == "GAME_ENDED"
+        )
+        guest.wait_for(
+            lambda m: m.get("type") == "snapshot" and m.get("phase") == "GAME_ENDED"
+        )
 
         host.send({"type": "rematch"})
         voted = host.wait_for(
@@ -347,7 +380,9 @@ class OnlineServerTest(ServerTestBase):
             and m.get("rematchVotes") == [0]
         )
         self.assertTrue(voted["rematchReady"])
-        guest.wait_for(lambda m: m.get("type") == "snapshot" and m.get("rematchVotes") == [0])
+        guest.wait_for(
+            lambda m: m.get("type") == "snapshot" and m.get("rematchVotes") == [0]
+        )
 
         guest.send({"type": "rematch"})
         nextRound = host.wait_for(
@@ -360,10 +395,17 @@ class OnlineServerTest(ServerTestBase):
     def testActionSnapshotsDoNotLeakPrivateCards(self):
         host, _ = self.join("Host", "ROOM")
         guest, _ = self.join("Guest", "ROOM", mode="join")
-        host.wait_for(lambda m: m.get("type") == "snapshot" and m.get("nameList") == ["Host", "Guest"])
+        host.wait_for(
+            lambda m: m.get("type") == "snapshot"
+            and m.get("nameList") == ["Host", "Guest"]
+        )
         host.send({"type": "start"})
-        host.wait_for(lambda m: m.get("type") == "snapshot" and m.get("phase") == "PLAYING")
-        guest.wait_for(lambda m: m.get("type") == "snapshot" and m.get("phase") == "PLAYING")
+        host.wait_for(
+            lambda m: m.get("type") == "snapshot" and m.get("phase") == "PLAYING"
+        )
+        guest.wait_for(
+            lambda m: m.get("type") == "snapshot" and m.get("phase") == "PLAYING"
+        )
 
         with self.server.lock:
             room = self.server.rooms["ROOM"]
@@ -383,7 +425,10 @@ class OnlineServerTest(ServerTestBase):
             game.roundResolved = False
             room.cancelTurnTimer()
             self.server._broadcast(room)
-        host.wait_for(lambda m: m.get("type") == "snapshot" and m.get("gameState") == "WAITING_FOR_CARD")
+        host.wait_for(
+            lambda m: m.get("type") == "snapshot"
+            and m.get("gameState") == "WAITING_FOR_CARD"
+        )
 
         host.send({"type": "action", "cardIndex": 0, "targetIndex": 1, "guess": 2})
         host_action = host.wait_for(
@@ -403,13 +448,18 @@ class OnlineServerTest(ServerTestBase):
     def testInvalidActionReturnsActionError(self):
         host, _ = self.join("Host", "ROOM")
         guest, _ = self.join("Guest", "ROOM", mode="join")
-        host.wait_for(lambda m: m.get("type") == "snapshot" and m.get("nameList") == ["Host", "Guest"])
+        host.wait_for(
+            lambda m: m.get("type") == "snapshot"
+            and m.get("nameList") == ["Host", "Guest"]
+        )
         host.send({"type": "start"})
         playing = host.wait_for(
             lambda m: m.get("type") == "snapshot" and m.get("phase") == "PLAYING"
         )
         outOfTurn = guest if playing["currIndex"] == 0 else host
-        outOfTurn.send({"type": "action", "cardIndex": 0, "targetIndex": -1, "guess": -1})
+        outOfTurn.send(
+            {"type": "action", "cardIndex": 0, "targetIndex": -1, "guess": -1}
+        )
         error = outOfTurn.wait_for(lambda m: m.get("type") == "action_error")
         self.assertIn("not your turn", error["message"])
 
@@ -421,7 +471,10 @@ class TurnTimeoutTest(ServerTestBase):
     def testTurnTimeoutAutoPlays(self):
         host, _ = self.join("Host", "ROOM")
         guest, _ = self.join("Guest", "ROOM", mode="join")
-        host.wait_for(lambda m: m.get("type") == "snapshot" and m.get("nameList") == ["Host", "Guest"])
+        host.wait_for(
+            lambda m: m.get("type") == "snapshot"
+            and m.get("nameList") == ["Host", "Guest"]
+        )
         host.send({"type": "start"})
         timedOut = host.wait_for(
             lambda m: m.get("type") == "snapshot"

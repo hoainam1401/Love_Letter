@@ -1,7 +1,12 @@
+"""Per-player round state and hand helpers for the online game."""
+
+from card import Card
+
+
 class Player:
     name: str
-    hand: list
-    discardPile: list
+    hand: list[Card]
+    discardPile: list[Card]
     isKO: bool
     isProtected: bool
     hasPrince: int
@@ -9,6 +14,11 @@ class Player:
     hasCountess: int
     finalPoint: int
     winningTokenCount: int
+
+    def __init__(self, name: str):
+        self.name = name
+        self.winningTokenCount = 0
+        self.resetPlayer()
 
     def resetPlayer(self):
         self.hand = []
@@ -20,12 +30,7 @@ class Player:
         self.hasCountess = 0
         self.finalPoint = 0
 
-    def __init__(self, name: str):
-        self.name = name
-        self.winningTokenCount = 0
-        self.resetPlayer()
-
-    def discard(self, card):
+    def discard(self, card: Card):
         self.discardPile.append(card)
         self.hand.remove(card)
         self.syncHandFlags()
@@ -35,5 +40,5 @@ class Player:
         self.hasKing = sum(card.name == "King" for card in self.hand)
         self.hasCountess = sum(card.name == "Countess" for card in self.hand)
 
-    def showCards(self):
+    def showCards(self) -> str:
         return " ".join(card.name for card in self.hand)

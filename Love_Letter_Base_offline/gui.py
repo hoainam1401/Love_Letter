@@ -1,3 +1,5 @@
+"""Shared pygame UI for the offline game and the online Pygame client."""
+
 import math
 import os
 from dataclasses import dataclass
@@ -125,6 +127,20 @@ CARD_INFO = {
     ),
 }
 
+CARD_NAMES = tuple(CARD_INFO)
+STANDARD_CARD_NAMES = frozenset(
+    {
+        "Guard",
+        "Priest",
+        "Baron",
+        "Handmaid",
+        "Prince",
+        "King",
+        "Countess",
+        "Princess",
+    }
+)
+
 _CARD_ACCENTS = {
     0: (255, 99, 132),
     1: (86, 160, 255),
@@ -188,27 +204,7 @@ def _card_accent(cardName):
 def _load_card_images():
     images = {}
     image_dir = os.path.join(os.path.dirname(__file__), "images")
-    names = [
-        "Assassin",
-        "Jester",
-        "Guard",
-        "Priest",
-        "Cardinal",
-        "Baron",
-        "Baroness",
-        "Handmaid",
-        "Sycophant",
-        "Prince",
-        "Count",
-        "King",
-        "Constable",
-        "Countess",
-        "Queen",
-        "Princess",
-        "Bishop",
-        "Back",
-    ]
-    for name in names:
+    for name in (*CARD_NAMES, "Back"):
         path = os.path.join(image_dir, f"{name}.png")
         if os.path.exists(path):
             image = pygame.image.load(path).convert_alpha()
@@ -233,7 +229,9 @@ def _build_framed_card(name, image):
     rect = surface.get_rect()
     accent = GAME_PURPLE if name == "Back" else _card_accent(name)
     pygame.draw.rect(surface, (5, 7, 14), rect, border_radius=15)
-    pygame.draw.rect(surface, _darken(accent, 55), rect.inflate(-2, -2), border_radius=14)
+    pygame.draw.rect(
+        surface, _darken(accent, 55), rect.inflate(-2, -2), border_radius=14
+    )
     surface.blit(image, (CARD_FRAME_PAD, CARD_FRAME_PAD))
     pygame.draw.rect(surface, accent, rect, 4, border_radius=14)
     gloss = pygame.Surface((CARD_WIDTH - 10, 16), pygame.SRCALPHA)
@@ -249,7 +247,9 @@ SMALL_CARD_BACK = pygame.transform.smoothscale(FRAMED_CARDS["Back"], (52, 76))
 
 _crownPath = os.path.join(os.path.dirname(__file__), "images", "crown.png")
 CROWN_IMAGE = (
-    pygame.transform.smoothscale(pygame.image.load(_crownPath).convert_alpha(), (60, 42))
+    pygame.transform.smoothscale(
+        pygame.image.load(_crownPath).convert_alpha(), (60, 42)
+    )
     if os.path.exists(_crownPath)
     else None
 )
@@ -262,14 +262,17 @@ def _build_background_surface():
     for y in range(HEIGHT):
         ratio = y / (HEIGHT - 1)
         color = tuple(
-            int(top[index] + (bottom[index] - top[index]) * ratio)
-            for index in range(3)
+            int(top[index] + (bottom[index] - top[index]) * ratio) for index in range(3)
         )
         pygame.draw.line(surface, color, (0, y), (WIDTH, y))
     pattern = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
     for offset in range(-HEIGHT, WIDTH + HEIGHT, 110):
-        pygame.draw.line(pattern, (255, 255, 255, 7), (offset, 0), (offset + HEIGHT, HEIGHT), 2)
-        pygame.draw.line(pattern, (255, 255, 255, 7), (offset, HEIGHT), (offset + HEIGHT, 0), 2)
+        pygame.draw.line(
+            pattern, (255, 255, 255, 7), (offset, 0), (offset + HEIGHT, HEIGHT), 2
+        )
+        pygame.draw.line(
+            pattern, (255, 255, 255, 7), (offset, HEIGHT), (offset + HEIGHT, 0), 2
+        )
     surface.blit(pattern, (0, 0))
     return surface
 
@@ -299,9 +302,21 @@ def _draw_balatro_background():
     WIN.blit(_BG_SURFACE, (0, 0))
     t = pygame.time.get_ticks() / 1000.0
     drifts = (
-        ("purple", (WIDTH * 0.18 + math.sin(t * 0.27) * 70, 190 + math.cos(t * 0.22) * 55)),
-        ("cyan", (WIDTH * 0.82 + math.cos(t * 0.24) * 65, 760 + math.sin(t * 0.2) * 60)),
-        ("red", (WIDTH * 0.5 + math.sin(t * 0.18) * 120, HEIGHT * 0.52 + math.cos(t * 0.26) * 90)),
+        (
+            "purple",
+            (WIDTH * 0.18 + math.sin(t * 0.27) * 70, 190 + math.cos(t * 0.22) * 55),
+        ),
+        (
+            "cyan",
+            (WIDTH * 0.82 + math.cos(t * 0.24) * 65, 760 + math.sin(t * 0.2) * 60),
+        ),
+        (
+            "red",
+            (
+                WIDTH * 0.5 + math.sin(t * 0.18) * 120,
+                HEIGHT * 0.52 + math.cos(t * 0.26) * 90,
+            ),
+        ),
     )
     for key, center in drifts:
         sprite = _GLOW_SPRITES[key]
@@ -338,7 +353,16 @@ def _blit_text(
         surface.blit(shadowSurface, rect.move(3, 4))
     if outline is not None:
         outlineSurface = font.render(text, True, outline)
-        for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, -1), (-1, 1), (1, 1)):
+        for dx, dy in (
+            (-1, 0),
+            (1, 0),
+            (0, -1),
+            (0, 1),
+            (-1, -1),
+            (1, -1),
+            (-1, 1),
+            (1, 1),
+        ):
             surface.blit(
                 outlineSurface,
                 rect.move(dx * outlineWidth, dy * outlineWidth),
@@ -452,7 +476,11 @@ def _draw_chunky_button(
     drawRect = rect.move(0, -2 if hovered and not disabled else 0)
     pygame.draw.rect(WIN, SHADOW, rect.move(0, 6), border_radius=14)
     pygame.draw.rect(WIN, (4, 6, 13), drawRect.inflate(4, 4), border_radius=16)
-    base = (54, 62, 86) if disabled else (_lighten(baseColor, 26) if hovered else baseColor)
+    base = (
+        (54, 62, 86)
+        if disabled
+        else (_lighten(baseColor, 26) if hovered else baseColor)
+    )
     pygame.draw.rect(WIN, base, drawRect, border_radius=13)
     pygame.draw.line(
         WIN,
@@ -468,7 +496,9 @@ def _draw_chunky_button(
         (drawRect.right - 12, drawRect.bottom - 5),
         3,
     )
-    pygame.draw.rect(WIN, accent if not disabled else (88, 96, 122), drawRect, 2, border_radius=13)
+    pygame.draw.rect(
+        WIN, accent if not disabled else (88, 96, 122), drawRect, 2, border_radius=13
+    )
     _center_text(
         text,
         font,
@@ -727,7 +757,10 @@ class GameEffects:
         widthScale = max(0.04, abs(1 - flip * 2))
         image = pygame.transform.smoothscale(
             FRAMED_CARDS[imageName],
-            (max(2, int(FRAMED_CARD_WIDTH * 0.8 * widthScale)), int(FRAMED_CARD_HEIGHT * 0.8)),
+            (
+                max(2, int(FRAMED_CARD_WIDTH * 0.8 * widthScale)),
+                int(FRAMED_CARD_HEIGHT * 0.8),
+            ),
         )
         rect = image.get_rect(center=destination)
         WIN.blit(image, rect)
@@ -970,7 +1003,10 @@ class GameEffects:
             imageName = "Back" if flip < 0.5 else cardName
             image = pygame.transform.smoothscale(
                 FRAMED_CARDS[imageName],
-                (max(2, int(FRAMED_CARD_WIDTH * 0.78 * widthScale)), int(FRAMED_CARD_HEIGHT * 0.78)),
+                (
+                    max(2, int(FRAMED_CARD_WIDTH * 0.78 * widthScale)),
+                    int(FRAMED_CARD_HEIGHT * 0.78),
+                ),
             )
             center = (WIDTH // 2 - 135 + index * 270, HEIGHT // 2)
             imageRect = image.get_rect(center=center)
@@ -1194,7 +1230,9 @@ class LoginScreen:
         _blit_card(WIN, "Guard", (922, 800), 1.12, 255, 12, shadow=True)
 
         panel = pygame.Rect(WIDTH // 2 - 330, 60, 660, 840)
-        _draw_chunky_panel(panel, PANEL, GAME_YELLOW, radius=24, shadow=9, borderWidth=4)
+        _draw_chunky_panel(
+            panel, PANEL, GAME_YELLOW, radius=24, shadow=9, borderWidth=4
+        )
 
         _center_text(
             "LOVE",
@@ -1213,7 +1251,15 @@ class LoginScreen:
             outlineWidth=2,
         )
         chip = pygame.Rect(WIDTH // 2 - 125, 272, 250, 32)
-        _draw_chunky_panel(chip, PANEL_DARK, GAME_PINK, radius=12, shadow=3, borderWidth=2, highlight=False)
+        _draw_chunky_panel(
+            chip,
+            PANEL_DARK,
+            GAME_PINK,
+            radius=12,
+            shadow=3,
+            borderWidth=2,
+            highlight=False,
+        )
         _center_text("BALATRO EDITION", BOLD_TINY_FONT, GAME_PINK, chip.center)
         _center_text(
             self.subtitle,
@@ -1305,7 +1351,15 @@ class PlayerSelectionScreen:
             outlineWidth=2,
         )
         roomChip = pygame.Rect(WIDTH // 2 - 105, 218, 210, 32)
-        _draw_chunky_panel(roomChip, PANEL_DARK, GAME_PINK, radius=12, shadow=3, borderWidth=2, highlight=False)
+        _draw_chunky_panel(
+            roomChip,
+            PANEL_DARK,
+            GAME_PINK,
+            radius=12,
+            shadow=3,
+            borderWidth=2,
+            highlight=False,
+        )
         _center_text(f"ROOM  {roomCode}", BOLD_TINY_FONT, GAME_PINK, roomChip.center)
         _center_text(
             f"{username}, choose the total number of players",
@@ -1352,7 +1406,9 @@ class PlayerSelectionScreen:
         seatsY = 524
         seatChipWidth = 112
         seatGap = 12
-        totalSeatWidth = self.selectedCount * seatChipWidth + (self.selectedCount - 1) * seatGap
+        totalSeatWidth = (
+            self.selectedCount * seatChipWidth + (self.selectedCount - 1) * seatGap
+        )
         seatStart = WIDTH // 2 - totalSeatWidth // 2
         for index in range(self.selectedCount):
             seatRect = pygame.Rect(
@@ -1363,11 +1419,23 @@ class PlayerSelectionScreen:
             )
             fill = (28, 60, 58) if index == 0 else (42, 34, 78)
             border = GAME_GREEN if index == 0 else GAME_PURPLE
-            _draw_chunky_panel(seatRect, fill, border, radius=12, shadow=4, borderWidth=2, highlight=False)
+            _draw_chunky_panel(
+                seatRect,
+                fill,
+                border,
+                radius=12,
+                shadow=4,
+                borderWidth=2,
+                highlight=False,
+            )
             label = "YOU" if index == 0 else f"AI {index}"
-            _center_text(label, BOLD_TINY_FONT, GAME_TEXT, (seatRect.centerx, seatRect.y + 26))
+            _center_text(
+                label, BOLD_TINY_FONT, GAME_TEXT, (seatRect.centerx, seatRect.y + 26)
+            )
             sublabel = username if index == 0 else f"Player {index + 1}"
-            _center_text(sublabel[:13], MICRO_FONT, MUTED, (seatRect.centerx, seatRect.y + 50))
+            _center_text(
+                sublabel[:13], MICRO_FONT, MUTED, (seatRect.centerx, seatRect.y + 50)
+            )
 
         _center_text(
             f"1 human + {aiCount} AI player{'s' if aiCount > 1 else ''}",
@@ -1424,7 +1492,9 @@ def _status_prompt(view, aiPaused, onlineMode):
 def _draw_card_info_panel(rect, cardName, onlineMode):
     accent = _card_accent(cardName) if cardName else GAME_CYAN
     _draw_chunky_panel(rect, PANEL, accent, radius=14, shadow=5)
-    title = BOLD_TINY_FONT.render("CARD INFO" if cardName else "TABLE TIPS", True, accent)
+    title = BOLD_TINY_FONT.render(
+        "CARD INFO" if cardName else "TABLE TIPS", True, accent
+    )
     WIN.blit(title, (rect.x + 14, rect.y + 12))
     pygame.draw.line(
         WIN,
@@ -1437,7 +1507,9 @@ def _draw_card_info_panel(rect, cardName, onlineMode):
         value, description = CARD_INFO.get(cardName, (None, "A mysterious card."))
         chipRadius = 28
         chipCenter = (rect.centerx, rect.y + 76)
-        pygame.draw.circle(WIN, SHADOW, (chipCenter[0] + 3, chipCenter[1] + 4), chipRadius)
+        pygame.draw.circle(
+            WIN, SHADOW, (chipCenter[0] + 3, chipCenter[1] + 4), chipRadius
+        )
         pygame.draw.circle(WIN, accent, chipCenter, chipRadius)
         pygame.draw.circle(WIN, SHADOW, chipCenter, chipRadius, 4)
         if value is not None:
@@ -1508,43 +1580,14 @@ def _draw_help_overlay(onlineMode=False):
         (WIDTH // 2, 142),
     )
     if onlineMode:
-        names = [
-            "Guard",
-            "Priest",
-            "Baron",
-            "Handmaid",
-            "Prince",
-            "King",
-            "Countess",
-            "Princess",
-        ]
-        columnCount = 1
+        names = [name for name in CARD_NAMES if name in STANDARD_CARD_NAMES]
         rowCount = 8
         columnWidth = 758
         rowHeight = 88
         startX = panel.x + 11
         startY = panel.y + 160
     else:
-        names = [
-            "Assassin",
-            "Jester",
-            "Guard",
-            "Priest",
-            "Cardinal",
-            "Baron",
-            "Baroness",
-            "Handmaid",
-            "Sycophant",
-            "Prince",
-            "Count",
-            "King",
-            "Constable",
-            "Countess",
-            "Queen",
-            "Princess",
-            "Bishop",
-        ]
-        columnCount = 2
+        names = list(CARD_NAMES)
         rowCount = 9
         columnWidth = 352
         rowHeight = 80
@@ -1635,20 +1678,33 @@ def draw_game_screen(
     roomSurface = BOLD_TINY_FONT.render(roomRound, True, GAME_CYAN)
     roomChip = pygame.Rect(0, 0, roomSurface.get_width() + 34, 34)
     roomChip.center = (WIDTH // 2 + 40, 44)
-    _draw_chunky_panel(roomChip, PANEL, GAME_CYAN, radius=12, shadow=3, borderWidth=2, highlight=False)
+    _draw_chunky_panel(
+        roomChip, PANEL, GAME_CYAN, radius=12, shadow=3, borderWidth=2, highlight=False
+    )
     _center_text(roomRound, BOLD_TINY_FONT, GAME_CYAN, roomChip.center)
 
     deckText = f"DECK  {view.remainingCards}"
     deckSurface = BOLD_TINY_FONT.render(deckText, True, GAME_YELLOW)
     deckChip = pygame.Rect(0, 0, max(126, deckSurface.get_width() + 30), 34)
     deckChip.midright = (WIDTH - 22, 44)
-    _draw_chunky_panel(deckChip, PANEL, GAME_YELLOW, radius=12, shadow=3, borderWidth=2, highlight=False)
+    _draw_chunky_panel(
+        deckChip,
+        PANEL,
+        GAME_YELLOW,
+        radius=12,
+        shadow=3,
+        borderWidth=2,
+        highlight=False,
+    )
     _center_text(deckText, BOLD_TINY_FONT, GAME_YELLOW, deckChip.center)
 
     # Left-top table status panel
     statusRect = pygame.Rect(22, 108, 230, 150)
     _draw_chunky_panel(statusRect, PANEL, GAME_PURPLE, radius=14, shadow=5)
-    WIN.blit(BOLD_TINY_FONT.render("TABLE STATUS", True, GAME_CYAN), (statusRect.x + 14, statusRect.y + 12))
+    WIN.blit(
+        BOLD_TINY_FONT.render("TABLE STATUS", True, GAME_CYAN),
+        (statusRect.x + 14, statusRect.y + 12),
+    )
     pygame.draw.line(
         WIN,
         _mix(GAME_PURPLE, PANEL, 0.5),
@@ -1677,10 +1733,13 @@ def draw_game_screen(
         (statusRect.centerx, statusRect.y + 116),
     )
 
+    sideRect = pygame.Rect(748, 108, 230, 150)
     if not onlineMode:
-        controlsRect = pygame.Rect(748, 108, 230, 150)
-        _draw_chunky_panel(controlsRect, PANEL, GAME_PURPLE, radius=14, shadow=5)
-        WIN.blit(BOLD_TINY_FONT.render("AI CONTROL", True, GAME_CYAN), (controlsRect.x + 14, controlsRect.y + 12))
+        _draw_chunky_panel(sideRect, PANEL, GAME_PURPLE, radius=14, shadow=5)
+        WIN.blit(
+            BOLD_TINY_FONT.render("AI CONTROL", True, GAME_CYAN),
+            (sideRect.x + 14, sideRect.y + 12),
+        )
         pauseRect = pygame.Rect(760, 138, 206, 32)
         _draw_chunky_button(
             pauseRect,
@@ -1706,7 +1765,9 @@ def draw_game_screen(
             pygame.draw.rect(WIN, SHADOW, speedRect.move(0, 3), border_radius=8)
             pygame.draw.rect(WIN, (4, 6, 13), speedRect.inflate(2, 2), border_radius=9)
             pygame.draw.rect(WIN, base, speedRect, border_radius=7)
-            pygame.draw.rect(WIN, GAME_CYAN if active else GAME_PURPLE, speedRect, 2, border_radius=7)
+            pygame.draw.rect(
+                WIN, GAME_CYAN if active else GAME_PURPLE, speedRect, 2, border_radius=7
+            )
             _center_text(
                 speed,
                 MICRO_FONT,
@@ -1714,75 +1775,51 @@ def draw_game_screen(
                 speedRect.center,
             )
             aiControlButtons.append(("speed", speed, speedRect))
-
-        canCancel = view.gameState in ("WAITING_FOR_TARGET", "WAITING_FOR_GUESS")
-        if canCancel:
-            helpRect = pygame.Rect(760, 212, 98, 32)
-            cancelRect = pygame.Rect(864, 212, 102, 32)
-        else:
-            helpRect = pygame.Rect(760, 212, 206, 32)
-            cancelRect = None
-        _draw_chunky_button(
-            helpRect,
-            "RULES",
-            hovered=helpRect.collidepoint(mousePos),
-            baseColor=GAME_ORANGE,
-            accent=GAME_YELLOW,
-            font=BOLD_TINY_FONT,
-        )
-        aiControlButtons.append(("help", None, helpRect))
-        if cancelRect is not None:
-            _draw_chunky_button(
-                cancelRect,
-                "CANCEL",
-                hovered=cancelRect.collidepoint(mousePos),
-                baseColor=GAME_RED,
-                accent=GAME_YELLOW,
-                font=BOLD_TINY_FONT,
-            )
-            aiControlButtons.append(("cancel", None, cancelRect))
     else:
-        onlineRect = pygame.Rect(748, 108, 230, 150)
-        _draw_chunky_panel(onlineRect, PANEL, GAME_PURPLE, radius=14, shadow=5)
-        WIN.blit(BOLD_TINY_FONT.render("ONLINE TABLE", True, GAME_CYAN), (onlineRect.x + 14, onlineRect.y + 12))
+        _draw_chunky_panel(sideRect, PANEL, GAME_PURPLE, radius=14, shadow=5)
+        WIN.blit(
+            BOLD_TINY_FONT.render("ONLINE TABLE", True, GAME_CYAN),
+            (sideRect.x + 14, sideRect.y + 12),
+        )
         _center_text(
             f"ROOM {view.roomCode}",
             BOLD_TINY_FONT,
             GAME_PINK,
-            (onlineRect.centerx, onlineRect.y + 58),
+            (sideRect.centerx, sideRect.y + 58),
         )
         _center_text(
             "ESC leaves table",
             MICRO_FONT,
             MUTED,
-            (onlineRect.centerx, onlineRect.y + 84),
+            (sideRect.centerx, sideRect.y + 84),
         )
-        canCancel = view.gameState in ("WAITING_FOR_TARGET", "WAITING_FOR_GUESS")
-        if canCancel:
-            helpRect = pygame.Rect(760, 212, 98, 32)
-            cancelRect = pygame.Rect(864, 212, 102, 32)
-        else:
-            helpRect = pygame.Rect(760, 212, 206, 32)
-            cancelRect = None
+
+    canCancel = view.gameState in ("WAITING_FOR_TARGET", "WAITING_FOR_GUESS")
+    if canCancel:
+        helpRect = pygame.Rect(760, 212, 98, 32)
+        cancelRect = pygame.Rect(864, 212, 102, 32)
+    else:
+        helpRect = pygame.Rect(760, 212, 206, 32)
+        cancelRect = None
+    _draw_chunky_button(
+        helpRect,
+        "RULES",
+        hovered=helpRect.collidepoint(mousePos),
+        baseColor=GAME_ORANGE,
+        accent=GAME_YELLOW,
+        font=BOLD_TINY_FONT,
+    )
+    aiControlButtons.append(("help", None, helpRect))
+    if cancelRect is not None:
         _draw_chunky_button(
-            helpRect,
-            "RULES",
-            hovered=helpRect.collidepoint(mousePos),
-            baseColor=GAME_ORANGE,
+            cancelRect,
+            "CANCEL",
+            hovered=cancelRect.collidepoint(mousePos),
+            baseColor=GAME_RED,
             accent=GAME_YELLOW,
             font=BOLD_TINY_FONT,
         )
-        aiControlButtons.append(("help", None, helpRect))
-        if cancelRect is not None:
-            _draw_chunky_button(
-                cancelRect,
-                "CANCEL",
-                hovered=cancelRect.collidepoint(mousePos),
-                baseColor=GAME_RED,
-                accent=GAME_YELLOW,
-                font=BOLD_TINY_FONT,
-            )
-            aiControlButtons.append(("cancel", None, cancelRect))
+        aiControlButtons.append(("cancel", None, cancelRect))
 
     gameLog.draw(view.notifications)
 
@@ -1912,7 +1949,13 @@ def draw_game_screen(
         pygame.draw.rect(WIN, SHADOW, discardRect.move(2, 4), border_radius=10)
         pygame.draw.rect(WIN, (4, 6, 13), discardRect.inflate(3, 3), border_radius=11)
         pygame.draw.rect(WIN, discardColor, discardRect, border_radius=9)
-        pygame.draw.rect(WIN, GAME_CYAN if discardHovered else GAME_PINK, discardRect, 2, border_radius=9)
+        pygame.draw.rect(
+            WIN,
+            GAME_CYAN if discardHovered else GAME_PINK,
+            discardRect,
+            2,
+            border_radius=9,
+        )
         _center_text(
             str(len(view.discardPiles[index])),
             BOLD_TINY_FONT,
@@ -1940,12 +1983,22 @@ def draw_game_screen(
                 pygame.draw.rect(
                     WIN,
                     GAME_SHADOW,
-                    (deckX + offset + 5, deckY + offset + 7, FRAMED_CARD_WIDTH, FRAMED_CARD_HEIGHT),
+                    (
+                        deckX + offset + 5,
+                        deckY + offset + 7,
+                        FRAMED_CARD_WIDTH,
+                        FRAMED_CARD_HEIGHT,
+                    ),
                     border_radius=15,
                 )
             WIN.blit(FRAMED_CARDS["Back"], (deckX + offset, deckY + offset))
     else:
-        emptyRect = pygame.Rect(WIDTH // 2 - FRAMED_CARD_WIDTH // 2, deckY, FRAMED_CARD_WIDTH, FRAMED_CARD_HEIGHT)
+        emptyRect = pygame.Rect(
+            WIDTH // 2 - FRAMED_CARD_WIDTH // 2,
+            deckY,
+            FRAMED_CARD_WIDTH,
+            FRAMED_CARD_HEIGHT,
+        )
         pygame.draw.rect(WIN, PANEL_DARK, emptyRect, border_radius=14)
         pygame.draw.rect(WIN, GAME_PURPLE, emptyRect, 3, border_radius=14)
         _center_text("EMPTY", BOLD_TINY_FONT, MUTED, emptyRect.center)
@@ -1995,9 +2048,7 @@ def draw_game_screen(
             lift = 18 if hovered else 12 if selected else 0
             scale = 1.08 if hovered else 1.04 if selected else 1.0
             angle = (
-                max(-7, min(7, (mousePos[0] - cardRect.centerx) / 12))
-                if hovered
-                else 0
+                max(-7, min(7, (mousePos[0] - cardRect.centerx) / 12)) if hovered else 0
             )
             image = FRAMED_CARDS.get(cardName, FRAMED_CARDS["Back"])
             transformed = pygame.transform.rotozoom(image, -angle, scale)
@@ -2046,7 +2097,9 @@ def draw_game_screen(
     if viewingDiscardIndex is not None and 0 <= viewingDiscardIndex < len(view.names):
         pile = view.discardPiles[viewingDiscardIndex]
         panelRect = pygame.Rect(WIDTH // 2 - 250, 365, 500, 255)
-        _draw_chunky_panel(panelRect, PANEL, GAME_CYAN, radius=16, shadow=8, borderWidth=4)
+        _draw_chunky_panel(
+            panelRect, PANEL, GAME_CYAN, radius=16, shadow=8, borderWidth=4
+        )
         _center_text(
             f"{view.names[viewingDiscardIndex]}'s discards",
             SMALL_FONT,
@@ -2061,7 +2114,9 @@ def draw_game_screen(
         if visiblePile:
             cardWidthSmall = 48
             gap = 8
-            totalPileWidth = len(visiblePile) * cardWidthSmall + (len(visiblePile) - 1) * gap
+            totalPileWidth = (
+                len(visiblePile) * cardWidthSmall + (len(visiblePile) - 1) * gap
+            )
             pileStart = panelRect.centerx - totalPileWidth // 2
             for cardIndex, (cardName, value) in enumerate(visiblePile):
                 mini = pygame.transform.smoothscale(
@@ -2069,7 +2124,12 @@ def draw_game_screen(
                     (cardWidthSmall, 72),
                 )
                 miniRect = mini.get_rect(
-                    midtop=(pileStart + cardIndex * (cardWidthSmall + gap) + cardWidthSmall // 2, panelRect.y + 62)
+                    midtop=(
+                        pileStart
+                        + cardIndex * (cardWidthSmall + gap)
+                        + cardWidthSmall // 2,
+                        panelRect.y + 62,
+                    )
                 )
                 pygame.draw.rect(WIN, SHADOW, miniRect.move(2, 3), border_radius=6)
                 WIN.blit(mini, miniRect)
@@ -2083,7 +2143,9 @@ def draw_game_screen(
     if view.gameState == "WAITING_FOR_GUESS":
         WIN.blit(_DIM_SURFACE, (0, 0))
         modalRect = pygame.Rect(WIDTH // 2 - 310, 408, 620, 184)
-        _draw_chunky_panel(modalRect, PANEL, GAME_YELLOW, radius=18, shadow=8, borderWidth=4)
+        _draw_chunky_panel(
+            modalRect, PANEL, GAME_YELLOW, radius=18, shadow=8, borderWidth=4
+        )
         _center_text(
             "GUESS THE CARD VALUE",
             SMALL_FONT,
@@ -2272,7 +2334,9 @@ class GameEndScreen:
         _center_text(roomText, MICRO_FONT, MUTED, (WIDTH // 2, 326))
 
         scorePanel = pygame.Rect(60, 390, 400, 320)
-        _draw_chunky_panel(scorePanel, PANEL, GAME_YELLOW, radius=16, shadow=7, borderWidth=4)
+        _draw_chunky_panel(
+            scorePanel, PANEL, GAME_YELLOW, radius=16, shadow=7, borderWidth=4
+        )
         _center_text(
             "FINAL SCORES",
             SMALL_FONT,
@@ -2284,7 +2348,9 @@ class GameEndScreen:
         for index, (name, tokens) in enumerate(zip(view.names, view.tokens)):
             rowY = scorePanel.y + 86 + index * 56
             if index % 2 == 0:
-                rowRect = pygame.Rect(scorePanel.x + 14, rowY - 26, scorePanel.width - 28, 52)
+                rowRect = pygame.Rect(
+                    scorePanel.x + 14, rowY - 26, scorePanel.width - 28, 52
+                )
                 pygame.draw.rect(WIN, (15, 22, 42), rowRect, border_radius=9)
             color = GAME_YELLOW if name in view.winners else GAME_TEXT
             tokenDelay = tokenStart + index * 120
@@ -2295,7 +2361,9 @@ class GameEndScreen:
                 else tokens
             )
             tokenCenter = (scorePanel.x + 42, rowY + 4)
-            pygame.draw.circle(WIN, SHADOW, (tokenCenter[0] + 2, tokenCenter[1] + 3), 16)
+            pygame.draw.circle(
+                WIN, SHADOW, (tokenCenter[0] + 2, tokenCenter[1] + 3), 16
+            )
             pygame.draw.circle(WIN, GAME_YELLOW, tokenCenter, 16)
             pygame.draw.circle(WIN, SHADOW, tokenCenter, 16, 3)
             _center_text(str(displayedTokens), BOLD_TINY_FONT, PANEL_DARK, tokenCenter)

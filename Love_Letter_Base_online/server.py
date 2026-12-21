@@ -1,17 +1,17 @@
+"""Authoritative TCP game server and room manager for online play."""
+
 import json
 import math
 import queue
 import random
 import secrets
 import socket
-import string
 import threading
 import time
 from threading import Lock, RLock, Thread, Timer
 
 from card import Card
 from game import GameInstance
-
 
 MAX_PLAYERS = 4
 MAX_MESSAGE_BYTES = 4096
@@ -102,6 +102,8 @@ class Seat:
 
 
 class Room:
+    """Lobby/game state for one room, protected by the server lock."""
+
     def __init__(self, code, isPublic=False):
         self.code = code
         self.isPublic = isPublic
@@ -125,6 +127,8 @@ class Room:
 
 
 class Server:
+    """Accept TCP clients, manage rooms, and broadcast game snapshots."""
+
     def __init__(
         self,
         host="",
@@ -199,9 +203,8 @@ class Server:
                 daemon=True,
             ).start()
 
-    receive = serve_forever
-
     def _handleConnection(self, sock):
+        """Read the join handshake, then dispatch messages until disconnect."""
         session = ClientSession(sock)
         try:
             sock.settimeout(HANDSHAKE_TIMEOUT)
@@ -334,17 +337,13 @@ class Server:
         candidates = [
             room
             for room in self.rooms.values()
-            if room.isPublic
-            and room.game is None
-            and len(room.seats) < MAX_PLAYERS
+            if room.isPublic and room.game is None and len(room.seats) < MAX_PLAYERS
         ]
         return random.choice(candidates) if candidates else None
 
     def _newPublicRoomCode(self):
         while True:
-            code = "".join(
-                secrets.choice(PUBLIC_ROOM_ALPHABET) for _ in range(4)
-            )
+            code = "".join(secrets.choice(PUBLIC_ROOM_ALPHABET) for _ in range(4))
             if code not in self.rooms:
                 return code
 
@@ -589,9 +588,7 @@ class Server:
             random.choice(validTargets) if needsTarget and validTargets else -1
         )
         guess = (
-            random.randint(2, 8)
-            if game.cardNeedsGuess(card) and validTargets
-            else -1
+            random.randint(2, 8) if game.cardNeedsGuess(card) and validTargets else -1
         )
         error = self._play(
             room,
@@ -616,6 +613,7 @@ class Server:
         return "No Protection"
 
     def _privateAction(self, room, recipient):
+        """Return the last action with private card details hidden per recipient."""
         if room.lastAction is None:
             return None
         event = dict(room.lastAction)
@@ -626,18 +624,12 @@ class Server:
             event["revealCard"] = None
         if cardName == "Prince" and recipient != target:
             event["drawnCard"] = None
-        if cardName in ("Baron", "King"):
-            if recipient not in (actor, target):
-                event.update(
-                    heldCard=None,
-                    targetCard=None,
-                    actorValue=None,
-                    targetValue=None,
-                    showComparison=False,
-                    showSwapFaces=False,
-                )
-        else:
-            # Only Baron/King comparisons expose face-up card information.
+        # Only the actors in a Baron comparison or King swap may see both faces.
+        comparisonVisible = cardName in ("Baron", "King") and recipient in (
+            actor,
+            target,
+        )
+        if not comparisonVisible:
             event.update(
                 heldCard=None,
                 targetCard=None,
@@ -648,10 +640,10 @@ class Server:
             )
         return event
 
-    def _snapshot(self, room, recipient):
+    def _commonSnapshot(self, room, recipient):
         seat = room.seats[recipient]
         connected = [other.connected for other in room.seats]
-        common = {
+        return connected, {
             "type": "snapshot",
             "roomCode": room.code,
             "posInList": recipient,
@@ -664,27 +656,24 @@ class Server:
             "rematchReady": recipient in room.rematchVotes,
             "message": room.message,
         }
-        if room.game is None:
-            return {
-                **common,
-                "phase": "LOBBY",
-                "canStart": (
-                    recipient == 0
-                    and len(room.seats) >= 2
-                    and all(connected)
-                ),
-                "actionSeq": room.actionSeq,
-            }
 
+    def _lobbySnapshot(self, room, recipient, common, connected):
+        return {
+            **common,
+            "phase": "LOBBY",
+            "canStart": (recipient == 0 and len(room.seats) >= 2 and all(connected)),
+            "actionSeq": room.actionSeq,
+        }
+
+    def _playingSnapshot(self, room, recipient, common):
         game = room.game
         ended = game.gameState == "GAME_ENDED"
-        state = (
-            "GAME_ENDED"
-            if ended
-            else "WAITING_FOR_CARD"
-            if game.currPlayerIndex == recipient
-            else "WAITING_FOR_TURN"
-        )
+        if ended:
+            state = "GAME_ENDED"
+        elif game.currPlayerIndex == recipient:
+            state = "WAITING_FOR_CARD"
+        else:
+            state = "WAITING_FOR_TURN"
         return {
             **common,
             "phase": "GAME_ENDED" if ended else "PLAYING",
@@ -692,9 +681,11 @@ class Server:
             "playerStatus": [self._status(player) for player in game.playerList],
             "remainingCount": game.remainingCount(),
             "gameState": state,
-            "handName": [card.name for card in game.playerList[recipient].hand]
-            if recipient < len(game.playerList)
-            else [],
+            "handName": (
+                [card.name for card in game.playerList[recipient].hand]
+                if recipient < len(game.playerList)
+                else []
+            ),
             "winningTokenCountList": [
                 player.winningTokenCount for player in game.playerList
             ],
@@ -717,6 +708,12 @@ class Server:
             ),
         }
 
+    def _snapshot(self, room, recipient):
+        connected, common = self._commonSnapshot(room, recipient)
+        if room.game is None:
+            return self._lobbySnapshot(room, recipient, common, connected)
+        return self._playingSnapshot(room, recipient, common)
+
     def _broadcast(self, room):
         for index, seat in enumerate(list(room.seats)):
             if seat.session is not None:
@@ -724,10 +721,14 @@ class Server:
 
     def _actionMessage(self, cardName, actorName, targetName, guess, knockedOut):
         if cardName == "Guard":
-            result = " and knocked them out" if knockedOut else " but guessed incorrectly"
+            result = (
+                " and knocked them out" if knockedOut else " but guessed incorrectly"
+            )
             return f"{actorName} played Guard on {targetName}, guessed {guess}{result}."
         if cardName == "Handmaid":
-            return f"{actorName} played Handmaid and is protected until their next turn."
+            return (
+                f"{actorName} played Handmaid and is protected until their next turn."
+            )
         if cardName == "Countess":
             return f"{actorName} discarded the Countess."
         if cardName == "Princess":
@@ -735,7 +736,9 @@ class Server:
         if cardName == "Priest" and targetName:
             return f"{actorName} looked at {targetName}'s card."
         if cardName == "Baron" and targetName:
-            suffix = " A player was knocked out." if knockedOut else " The hands were tied."
+            suffix = (
+                " A player was knocked out." if knockedOut else " The hands were tied."
+            )
             return f"{actorName} compared hands with {targetName}.{suffix}"
         if cardName == "Prince" and targetName:
             suffix = " They were knocked out." if knockedOut else ""
@@ -746,6 +749,11 @@ class Server:
             return f"{actorName} played {cardName} on {targetName}."
         return f"{actorName} played {cardName}."
 
+    @staticmethod
+    def _isInt(value):
+        """Reject booleans even though bool subclasses int in Python."""
+        return isinstance(value, int) and not isinstance(value, bool)
+
     def _play(self, room, actorIndex, payload):
         game = room.game
         if game is None or game.gameState == "GAME_ENDED":
@@ -755,11 +763,7 @@ class Server:
         if not 0 <= actorIndex < len(room.seats):
             return "Player is not at this table"
         cardIndex = payload.get("cardIndex", -1)
-        if (
-            not isinstance(cardIndex, int)
-            or isinstance(cardIndex, bool)
-            or not 0 <= cardIndex < len(game.currPlayer.hand)
-        ):
+        if not self._isInt(cardIndex) or not 0 <= cardIndex < len(game.currPlayer.hand):
             return "Invalid card selection"
 
         card = game.currPlayer.hand[cardIndex]
@@ -774,31 +778,24 @@ class Server:
         ]
         needsTarget = game.cardNeedsTarget(card) or game.cardNeedsGuess(card)
         targetIndex = payload.get("targetIndex", -1)
-        if (
-            not isinstance(targetIndex, int)
-            or isinstance(targetIndex, bool)
-        ):
+        if not self._isInt(targetIndex):
             targetIndex = -1
         if needsTarget and validTargets and targetIndex not in validTargets:
             return "Invalid target"
         guess = payload.get("guess", -1)
-        if not isinstance(guess, int) or isinstance(guess, bool):
+        if not self._isInt(guess):
             guess = -1
         if game.cardNeedsGuess(card) and validTargets and guess not in range(2, 9):
             return "Guard guesses must be between 2 and 8"
 
         actor = game.currPlayer
-        heldCard = (
-            actor.hand[1 - cardIndex].name if len(actor.hand) == 2 else None
-        )
+        heldCard = actor.hand[1 - cardIndex].name if len(actor.hand) == 2 else None
         target = (
             game.playerList[targetIndex]
             if targetIndex in range(game.playerCount)
             else None
         )
-        targetCard = (
-            target.hand[0].name if target is not None and target.hand else None
-        )
+        targetCard = target.hand[0].name if target is not None and target.hand else None
         beforeKo = [player.isKO for player in game.playerList]
         beforeDiscards = [len(player.discardPile) for player in game.playerList]
 
@@ -826,9 +823,11 @@ class Server:
             "cardName": card.name,
             "actorIndex": actorIndex,
             "targetIndex": targetIndex if target is not None else None,
-            "impactIndex": knockedOutIndexes[0]
-            if knockedOutIndexes
-            else (targetIndex if target is not None else actorIndex),
+            "impactIndex": (
+                knockedOutIndexes[0]
+                if knockedOutIndexes
+                else (targetIndex if target is not None else actorIndex)
+            ),
             "knockedOut": bool(knockedOutIndexes),
             "knockedOutIndexes": knockedOutIndexes,
             "guess": guess if guess in range(2, 9) else None,

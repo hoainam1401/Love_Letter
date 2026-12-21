@@ -1,3 +1,5 @@
+"""Pygame network client for the online Love Letter server."""
+
 import asyncio
 import json
 import os
@@ -19,12 +21,13 @@ from gui import (
     draw_game_screen,
 )
 
-
 DEFAULT_HOST = os.getenv("LOVE_LETTER_HOST", "127.0.0.1")
 DEFAULT_PORT = int(os.getenv("LOVE_LETTER_PORT", "21011"))
 
 
 class NetworkClient:
+    """Background TCP reader and thread-safe sender for the game protocol."""
+
     def __init__(self, host=DEFAULT_HOST, port=DEFAULT_PORT):
         self.host = host
         self.port = port
@@ -63,7 +66,9 @@ class NetworkClient:
                 self.messages.put({"type": "error", "message": str(error)})
         finally:
             if self.running:
-                self.messages.put({"type": "disconnected", "message": "Server disconnected"})
+                self.messages.put(
+                    {"type": "disconnected", "message": "Server disconnected"}
+                )
 
     def send(self, messageType, **values):
         if not self.running:
@@ -175,16 +180,15 @@ def _privateActionMessages(event):
             f"Private comparison: {event['heldCard']} vs {event['targetCard']}."
         )
     if event.get("showSwapFaces") and event.get("heldCard") and event.get("targetCard"):
-        lines.append(
-            f"Private trade: {event['heldCard']} for {event['targetCard']}."
-        )
+        lines.append(f"Private trade: {event['heldCard']} for {event['targetCard']}.")
     return lines
 
 
 def _validTargets(view, cardName):
     selfAllowed = cardName == "Prince"
     return {
-        index for index, status in enumerate(view.statuses)
+        index
+        for index, status in enumerate(view.statuses)
         if status not in ("KO", "Protected") and (index != 0 or selfAllowed)
     }
 
@@ -226,6 +230,20 @@ async def main():
         selectedTargetIndex = None
         localState = None
 
+    def resetClientState():
+        nonlocal snapshot, notifications, lastActionSeq, lastRoundNumber
+        nonlocal lastRematchVotes, lastRoomMessage
+        nonlocal viewingDiscardIndex, showHelp
+        snapshot = None
+        notifications.clear()
+        resetLocalSelection()
+        lastActionSeq = 0
+        lastRoundNumber = None
+        lastRematchVotes = None
+        lastRoomMessage = ""
+        viewingDiscardIndex = None
+        showHelp = False
+
     while running:
         clock.tick(FPS)
         if network is not None:
@@ -261,7 +279,9 @@ async def main():
                     actionSeq = snapshot.get("actionSeq", 0)
                     if actionSeq > lastActionSeq and snapshot.get("lastAction"):
                         event = snapshot["lastAction"]
-                        notifications.append(event.get("message", f"{event['cardName']} played."))
+                        notifications.append(
+                            event.get("message", f"{event['cardName']} played.")
+                        )
                         notifications.extend(_privateActionMessages(event))
                         gameEffects.trigger(
                             _eventForView(
@@ -291,15 +311,7 @@ async def main():
                         network.close()
                     network = None
                     screen = "LOGIN"
-                    snapshot = None
-                    notifications.clear()
-                    resetLocalSelection()
-                    lastActionSeq = 0
-                    lastRoundNumber = None
-                    lastRematchVotes = None
-                    lastRoomMessage = ""
-                    viewingDiscardIndex = None
-                    showHelp = False
+                    resetClientState()
                 elif incoming.get("type") == "disconnected":
                     if screen != "LOGIN":
                         message = incoming.get("message", "Server disconnected")
@@ -307,19 +319,13 @@ async def main():
                             network.close()
                         network = None
                         screen = "LOGIN"
-                        snapshot = None
-                        notifications.clear()
-                        resetLocalSelection()
-                        lastActionSeq = 0
-                        lastRoundNumber = None
-                        lastRematchVotes = None
-                        lastRoomMessage = ""
-                        viewingDiscardIndex = None
-                        showHelp = False
+                        resetClientState()
 
         view = None
         if snapshot is not None and snapshot.get("phase") != "LOBBY":
-            view = _makeView(snapshot, roomCode, localState, selectedCardIndex, notifications)
+            view = _makeView(
+                snapshot, roomCode, localState, selectedCardIndex, notifications
+            )
 
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
@@ -343,34 +349,22 @@ async def main():
                             host, port = _parseServerAddress(serverAddress)
                             network = NetworkClient(host, port)
                             network.connect(username, roomCode, mode)
-                            snapshot = None
-                            notifications.clear()
-                            resetLocalSelection()
-                            lastActionSeq = 0
-                            lastRoundNumber = None
-                            lastRematchVotes = None
-                            lastRoomMessage = ""
-                            viewingDiscardIndex = None
-                            showHelp = False
+                            resetClientState()
                             message = ""
                             screen = "LOBBY"
                         except (OSError, ValueError) as error:
                             network = None
                             message = f"Could not connect: {error}"
             elif screen == "LOBBY" and snapshot is not None:
-                action = lobbyScreen.handle_event(event, snapshot.get("canStart", False))
+                action = lobbyScreen.handle_event(
+                    event, snapshot.get("canStart", False)
+                )
                 if action == "start":
                     network.send("start")
                 elif action == "back":
                     _leaveNetwork(network)
                     network = None
-                    snapshot = None
-                    notifications.clear()
-                    lastActionSeq = 0
-                    lastRoundNumber = None
-                    lastRematchVotes = None
-                    lastRoomMessage = ""
-                    showHelp = False
+                    resetClientState()
                     screen = "LOGIN"
             elif screen == "GAME" and view is not None:
                 gameLog.handle_event(event, view.notifications, mousePos)
@@ -380,15 +374,7 @@ async def main():
                         continue
                     _leaveNetwork(network)
                     network = None
-                    snapshot = None
-                    notifications.clear()
-                    resetLocalSelection()
-                    lastActionSeq = 0
-                    lastRoundNumber = None
-                    lastRematchVotes = None
-                    lastRoomMessage = ""
-                    viewingDiscardIndex = None
-                    showHelp = False
+                    resetClientState()
                     screen = "LOGIN"
                     continue
                 if event.type == pygame.KEYDOWN and event.key == pygame.K_h:
@@ -417,41 +403,80 @@ async def main():
                             break
                     if not showHelp and not gameEffects.isBusy():
                         for index, rect in enumerate(cardRects):
-                            if not rect.collidepoint(event.pos) or view.gameState != "WAITING_FOR_CARD":
+                            if (
+                                not rect.collidepoint(event.pos)
+                                or view.gameState != "WAITING_FOR_CARD"
+                            ):
                                 continue
                             cardName = view.humanHand[index]
-                            if "Countess" in view.humanHand and ("Prince" in view.humanHand or "King" in view.humanHand) and cardName != "Countess":
-                                notifications.append("You must play the Countess while holding a Prince or King.")
+                            if (
+                                "Countess" in view.humanHand
+                                and (
+                                    "Prince" in view.humanHand
+                                    or "King" in view.humanHand
+                                )
+                                and cardName != "Countess"
+                            ):
+                                notifications.append(
+                                    "You must play the Countess while holding a "
+                                    "Prince or King."
+                                )
                                 break
                             selectedCardIndex = index
                             selectedTargetIndex = None
                             targets = _validTargets(view, cardName)
-                            if cardName in ("Guard", "Priest", "Baron", "Prince", "King") and targets:
+                            if (
+                                cardName
+                                in ("Guard", "Priest", "Baron", "Prince", "King")
+                                and targets
+                            ):
                                 localState = "WAITING_FOR_TARGET"
                             else:
-                                network.send("action", cardIndex=index, targetIndex=-1, guess=-1)
+                                network.send(
+                                    "action", cardIndex=index, targetIndex=-1, guess=-1
+                                )
                                 localState = "WAITING_FOR_TURN"
                             break
                         for targetViewIndex, rect in playerRects:
-                            if not rect.collidepoint(event.pos) or localState != "WAITING_FOR_TARGET":
+                            if (
+                                not rect.collidepoint(event.pos)
+                                or localState != "WAITING_FOR_TARGET"
+                            ):
                                 continue
                             selectedTargetIndex = _order(snapshot)[targetViewIndex]
                             cardName = view.humanHand[selectedCardIndex]
                             if cardName == "Guard":
                                 localState = "WAITING_FOR_GUESS"
                             else:
-                                network.send("action", cardIndex=selectedCardIndex, targetIndex=selectedTargetIndex, guess=-1)
+                                network.send(
+                                    "action",
+                                    cardIndex=selectedCardIndex,
+                                    targetIndex=selectedTargetIndex,
+                                    guess=-1,
+                                )
                                 localState = "WAITING_FOR_TURN"
                             break
                         for number, rect in numberButtons:
-                            if rect.collidepoint(event.pos) and localState == "WAITING_FOR_GUESS":
-                                network.send("action", cardIndex=selectedCardIndex, targetIndex=selectedTargetIndex, guess=number)
+                            if (
+                                rect.collidepoint(event.pos)
+                                and localState == "WAITING_FOR_GUESS"
+                            ):
+                                network.send(
+                                    "action",
+                                    cardIndex=selectedCardIndex,
+                                    targetIndex=selectedTargetIndex,
+                                    guess=number,
+                                )
                                 localState = "WAITING_FOR_TURN"
                                 break
                     if not showHelp:
                         for playerIndex, rect in discardButtons:
                             if rect.collidepoint(event.pos):
-                                viewingDiscardIndex = None if viewingDiscardIndex == playerIndex else playerIndex
+                                viewingDiscardIndex = (
+                                    None
+                                    if viewingDiscardIndex == playerIndex
+                                    else playerIndex
+                                )
                                 break
             elif screen == "GAME_END" and view is not None:
                 action = gameEndScreen.handle_event(event, view, mousePos)
@@ -464,15 +489,7 @@ async def main():
                 ):
                     _leaveNetwork(network)
                     network = None
-                    snapshot = None
-                    notifications.clear()
-                    resetLocalSelection()
-                    lastActionSeq = 0
-                    lastRoundNumber = None
-                    lastRematchVotes = None
-                    lastRoomMessage = ""
-                    viewingDiscardIndex = None
-                    showHelp = False
+                    resetClientState()
                     screen = "LOGIN"
 
         if screen == "LOGIN":
@@ -497,16 +514,18 @@ async def main():
             validTargets = set()
             if localState == "WAITING_FOR_TARGET" and selectedCardIndex >= 0:
                 validTargets = _validTargets(view, view.humanHand[selectedCardIndex])
-            cardRects, playerRects, numberButtons, discardButtons, aiControlButtons = draw_game_screen(
-                view,
-                mousePos,
-                validTargets,
-                gameLog,
-                False,
-                "NORMAL",
-                gameEffects,
-                viewingDiscardIndex,
-                showHelp=showHelp,
+            cardRects, playerRects, numberButtons, discardButtons, aiControlButtons = (
+                draw_game_screen(
+                    view,
+                    mousePos,
+                    validTargets,
+                    gameLog,
+                    False,
+                    "NORMAL",
+                    gameEffects,
+                    viewingDiscardIndex,
+                    showHelp=showHelp,
+                )
             )
             if snapshot.get("phase") == "GAME_ENDED" and not gameEffects.isBusy():
                 showHelp = False

@@ -1,3 +1,10 @@
+"""Online pygame login/lobby screens and shared GUI re-export.
+
+The shared drawing widgets and game-screen renderer live in the sibling
+offline GUI file, both in source checkouts and in the PyInstaller build
+(where it is bundled as ``shared_gui/gui.py``).
+"""
+
 import importlib.util
 from pathlib import Path
 import sys
@@ -13,6 +20,7 @@ _gui = importlib.util.module_from_spec(_spec)
 sys.modules[_spec.name] = _gui
 _spec.loader.exec_module(_gui)
 
+# Re-export shared widgets, colors, fonts, and draw_game_screen.
 for _name in dir(_gui):
     if not _name.startswith("__"):
         globals()[_name] = getattr(_gui, _name)
@@ -21,6 +29,8 @@ pygame.display.set_caption("Love Letter - Online")
 
 
 class LoginScreen:
+    """Online login form: server address, player name, and room mode."""
+
     def __init__(self, defaultServer="127.0.0.1:21011"):
         fieldWidth = 470
         fieldX = WIDTH // 2 - fieldWidth // 2
@@ -94,7 +104,9 @@ class LoginScreen:
         _blit_card(WIN, "Guard", (924, 790), 1.1, 255, 12, shadow=True)
 
         panel = pygame.Rect(WIDTH // 2 - 330, 24, 660, 952)
-        _draw_chunky_panel(panel, PANEL, GAME_YELLOW, radius=24, shadow=9, borderWidth=4)
+        _draw_chunky_panel(
+            panel, PANEL, GAME_YELLOW, radius=24, shadow=9, borderWidth=4
+        )
         _center_text(
             "LOVE",
             TITLE_FONT,
@@ -162,6 +174,8 @@ class LoginScreen:
 
 
 class LobbyScreen:
+    """Lobby view listing the four seats and the host start button."""
+
     def __init__(self):
         self.startButton = Button(
             (WIDTH // 2 - 175, 744, 350, 64),
@@ -289,8 +303,12 @@ class LobbyScreen:
                 borderWidth=2,
             )
             badgeCenter = (slotRect.x + 34, slotRect.centery)
-            badgeColor = GAME_GREEN if index == 0 else (GAME_CYAN if isYou else GAME_YELLOW)
-            pygame.draw.circle(WIN, SHADOW, (badgeCenter[0] + 2, badgeCenter[1] + 3), 20)
+            badgeColor = (
+                GAME_GREEN if index == 0 else (GAME_CYAN if isYou else GAME_YELLOW)
+            )
+            pygame.draw.circle(
+                WIN, SHADOW, (badgeCenter[0] + 2, badgeCenter[1] + 3), 20
+            )
             pygame.draw.circle(WIN, badgeColor, badgeCenter, 20)
             pygame.draw.circle(WIN, SHADOW, badgeCenter, 20, 3)
             _center_text(str(index + 1), BOLD_TINY_FONT, PANEL_DARK, badgeCenter)
@@ -311,8 +329,14 @@ class LobbyScreen:
                 roleParts.append("YOU")
             roleParts.append("CONNECTED" if isConnected else "RECONNECTING")
             roleText = "  •  ".join(roleParts)
-            roleColor = GAME_GREEN if isConnected and index == 0 else (
-                GAME_CYAN if isConnected and isYou else (GAME_ORANGE if not isConnected else MUTED)
+            roleColor = (
+                GAME_GREEN
+                if isConnected and index == 0
+                else (
+                    GAME_CYAN
+                    if isConnected and isYou
+                    else (GAME_ORANGE if not isConnected else MUTED)
+                )
             )
             _blit_text(
                 WIN,
@@ -368,5 +392,6 @@ class LobbyScreen:
 
 
 def draw_game_screen(*args, **kwargs):
+    """Render the shared game screen in online mode (no local AI controls)."""
     kwargs["onlineMode"] = True
     return _gui.draw_game_screen(*args, **kwargs)

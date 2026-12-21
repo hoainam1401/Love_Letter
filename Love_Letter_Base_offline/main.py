@@ -1,3 +1,5 @@
+"""Pygame client for the offline Love Letter game against AI opponents."""
+
 import asyncio
 
 import pygame
@@ -26,6 +28,8 @@ AI_SPEEDS = {"SLOW": 1400, "NORMAL": 700, "FAST": 250}
 
 
 class LocalRoomGame:
+    """Drives one offline table: human input, AI turns, and visual events."""
+
     def __init__(self, username, roomCode, playerCount):
         self.username = username
         self.roomCode = roomCode
@@ -475,6 +479,7 @@ class LocalRoomGame:
 
 
 async def main():
+    """Run the pygame event/render loop across login, table, and round screens."""
     clock = pygame.time.Clock()
     loginScreen = LoginScreen()
     playerSelectionScreen = PlayerSelectionScreen()
@@ -499,6 +504,7 @@ async def main():
     while running:
         clock.tick(FPS)
 
+        # Route input to the active screen.
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 running = False
@@ -600,6 +606,7 @@ async def main():
                     showHelp = False
                     screen = SCREEN_PLAYER_SELECT
 
+        # Draw the active screen and collect clickable regions for the next frame.
         if screen == SCREEN_LOGIN:
             loginScreen.draw(message)
         elif screen == SCREEN_PLAYER_SELECT:

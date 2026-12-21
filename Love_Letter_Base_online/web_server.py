@@ -11,12 +11,20 @@ from aiohttp import WSMsgType, web
 
 from server import Server
 
-
 ROOT = Path(__file__).resolve().parent
 WEB_ROOT = ROOT / "web"
 
 
+async def _closeWriter(writer):
+    writer.close()
+    try:
+        await writer.wait_closed()
+    except OSError:
+        pass
+
+
 async def queryGameServer(app, payload, timeout=2.0):
+    """Send one request to the TCP game server and return its JSON response."""
     reader, writer = await asyncio.wait_for(
         asyncio.open_connection(app["tcp_host"], app["tcp_port"]),
         timeout=timeout,
@@ -29,14 +37,11 @@ async def queryGameServer(app, payload, timeout=2.0):
             raise ConnectionError("The game server closed the connection")
         return json.loads(line.decode("utf-8"))
     finally:
-        writer.close()
-        try:
-            await writer.wait_closed()
-        except OSError:
-            pass
+        await _closeWriter(writer)
 
 
 async def websocket_bridge(request):
+    """Bridge one browser WebSocket to one TCP connection on the game server."""
     websocket = web.WebSocketResponse(max_msg_size=4096, heartbeat=30)
     await websocket.prepare(request)
 
@@ -71,11 +76,7 @@ async def websocket_bridge(request):
     for task in pending:
         task.cancel()
     await asyncio.gather(*pending, return_exceptions=True)
-    writer.close()
-    try:
-        await writer.wait_closed()
-    except OSError:
-        pass
+    await _closeWriter(writer)
     await websocket.close()
     return websocket
 
@@ -104,17 +105,11 @@ async def service_worker(_request):
 
 async def health(request):
     try:
-        reader, writer = await asyncio.wait_for(
-            asyncio.open_connection(
-                request.app["tcp_host"], request.app["tcp_port"]
-            ),
+        _, writer = await asyncio.wait_for(
+            asyncio.open_connection(request.app["tcp_host"], request.app["tcp_port"]),
             timeout=1.0,
         )
-        writer.close()
-        try:
-            await writer.wait_closed()
-        except OSError:
-            pass
+        await _closeWriter(writer)
         return web.json_response({"status": "ok"})
     except (OSError, asyncio.TimeoutError):
         return web.json_response(
@@ -141,6 +136,7 @@ async def stop_game_server(app):
 
 
 def create_app(tcp_host="127.0.0.1", tcp_port=21011, game_server=None):
+    """Build the aiohttp app serving static files, APIs, and WebSockets."""
     app = web.Application(client_max_size=4096)
     app["tcp_host"] = tcp_host
     app["tcp_port"] = tcp_port
@@ -158,6 +154,7 @@ def create_app(tcp_host="127.0.0.1", tcp_port=21011, game_server=None):
 
 
 def main():
+    """Parse CLI flags, optionally start the embedded game server, serve HTTP."""
     parser = argparse.ArgumentParser(description="Love Letter browser game server")
     parser.add_argument("--host", default="0.0.0.0", help="Website bind address")
     parser.add_argument(
@@ -166,7 +163,9 @@ def main():
         type=int,
         help="Website port (defaults to $PORT or 8000)",
     )
-    parser.add_argument("--tcp-port", default=21011, type=int, help="Internal game port")
+    parser.add_argument(
+        "--tcp-port", default=21011, type=int, help="Internal game port"
+    )
     parser.add_argument(
         "--external-game-server",
         action="store_true",

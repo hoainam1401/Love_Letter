@@ -31,9 +31,15 @@
       <div class="hero-copy">
         <p class="eyebrow">A GAME OF RISK, DEDUCTION &amp; LUCK</p>
         <h1>Win the heart<br>of the <em>Princess.</em></h1>
-        <p class="intro">Outwit your rivals in a swift battle of deduction. Hit play to join a table instantly, or create a private table and send one invite link to your friends.</p>
+        <p class="intro">
+          Outwit your rivals in a swift battle of deduction. Hit play to join a
+          table instantly, or create a private table and send one invite link to
+          your friends.
+        </p>
         <div class="feature-row" aria-label="Game details">
-          <span><b>2–4</b> players</span><span><b>10</b> minutes</span><span><b>8</b> card types</span>
+          <span><b>2–4</b> players</span>
+          <span><b>10</b> minutes</span>
+          <span><b>8</b> card types</span>
         </div>
         <button class="text-link" data-open-rules>Read the rules <span>→</span></button>
       </div>
@@ -51,7 +57,9 @@
         <div class="divider"><span>or play with friends</span></div>
         <label for="room-code">Room code</label>
         <input id="room-code" name="roomCode" maxlength="12" pattern="[A-Za-z0-9]*" autocomplete="off" placeholder="e.g. ROSE42">
-        <label class="checkbox-label"><input id="public-table" type="checkbox"> List my new table publicly</label>
+        <label class="checkbox-label">
+          <input id="public-table" type="checkbox"> List my new table publicly
+        </label>
         <div class="form-actions">
           <button type="submit" class="primary" data-mode="create">Create table</button>
           <button type="submit" class="secondary" data-mode="join">Join table</button>
@@ -62,7 +70,9 @@
             <h3>Open public tables</h3>
             <button id="refresh-rooms" type="button" class="text-link">Refresh</button>
           </div>
-          <div id="public-rooms" class="public-rooms"><p class="empty-note">None open right now.</p></div>
+          <div id="public-rooms" class="public-rooms">
+            <p class="empty-note">None open right now.</p>
+          </div>
         </div>
       </form>
     </section>
@@ -72,7 +82,10 @@
         <p class="eyebrow" id="lobby-kicker">PRIVATE TABLE</p>
         <h1 id="lobby-title">Gather your courtiers</h1>
         <p id="lobby-subtitle">Share this code with up to three friends.</p>
-        <button id="copy-code" class="code" title="Copy room code"><span id="lobby-code"></span><small>CLICK TO COPY CODE</small></button>
+        <button id="copy-code" class="code" title="Copy room code">
+          <span id="lobby-code"></span>
+          <small>CLICK TO COPY CODE</small>
+        </button>
         <button id="copy-link" class="secondary wide copy-link" type="button">Copy invite link</button>
         <div id="lobby-players" class="lobby-players"></div>
         <p id="lobby-message" class="notice" role="status"></p>
@@ -84,8 +97,18 @@
 
     <section id="game" class="view hidden" aria-label="Game table">
       <div class="game-head">
-        <div><p class="eyebrow"><span id="table-kind">PRIVATE TABLE</span> · <span id="round-number">ROUND 1</span> · <span id="game-code"></span></p><h1 id="turn-title">The court awaits</h1></div>
-        <div class="deck-count"><span id="deck-count">0</span><small>cards left</small></div>
+        <div>
+          <p class="eyebrow">
+            <span id="table-kind">PRIVATE TABLE</span> ·
+            <span id="round-number">ROUND 1</span> ·
+            <span id="game-code"></span>
+          </p>
+          <h1 id="turn-title">The court awaits</h1>
+        </div>
+        <div class="deck-count">
+          <span id="deck-count">0</span>
+          <small>cards left</small>
+        </div>
       </div>
       <div class="table-layout">
         <aside class="players-panel">
@@ -95,20 +118,40 @@
         <div class="table-center">
           <div id="action-prompt" class="action-prompt">Waiting for the round…</div>
           <div id="turn-timer" class="turn-timer"></div>
-          <div class="turn-track" aria-hidden="true"><div id="turn-timer-fill"></div></div>
-          <div id="target-picker" class="picker hidden"><h3>Choose a player</h3><div></div><button class="text-link cancel-action">Cancel</button></div>
-          <div id="guess-picker" class="picker hidden"><h3>Guess their card</h3><p>Choose a value from 2 to 8. The Guard cannot be guessed.</p><div class="guess-buttons"></div><button class="text-link cancel-action">Cancel</button></div>
-          <div class="hand-area"><p>YOUR HAND</p><div id="hand" class="hand"></div><p id="hand-hint" class="hand-hint">Hover a card to read its effect.</p></div>
+          <div class="turn-track" aria-hidden="true">
+            <div id="turn-timer-fill"></div>
+          </div>
+          <div id="target-picker" class="picker hidden">
+            <h3>Choose a player</h3>
+            <div></div>
+            <button class="text-link cancel-action">Cancel</button>
+          </div>
+          <div id="guess-picker" class="picker hidden">
+            <h3>Guess their card</h3>
+            <p>Choose a value from 2 to 8. The Guard cannot be guessed.</p>
+            <div class="guess-buttons"></div>
+            <button class="text-link cancel-action">Cancel</button>
+          </div>
+          <div class="hand-area">
+            <p>YOUR HAND</p>
+            <div id="hand" class="hand"></div>
+            <p id="hand-hint" class="hand-hint">Hover a card to read its effect.</p>
+          </div>
         </div>
-        <aside class="log-panel"><h2>Game log</h2><div id="game-log" aria-live="polite"></div></aside>
+        <aside class="log-panel">
+          <h2>Game log</h2>
+          <div id="game-log" aria-live="polite"></div>
+        </aside>
       </div>
       <button class="text-link leave game-leave">Leave table</button>
     </section>
 
     <section id="end" class="view hidden">
       <div class="end-card">
-        <div class="seal">♛</div><p class="eyebrow">ROUND COMPLETE</p>
-        <h1 id="winner-title"></h1><p id="winner-detail"></p>
+        <div class="seal">♛</div>
+        <p class="eyebrow">ROUND COMPLETE</p>
+        <h1 id="winner-title"></h1>
+        <p id="winner-detail"></p>
         <div id="final-scores" class="final-scores"></div>
         <button id="rematch" class="primary wide">Ready for another round</button>
         <p id="rematch-wait">Everyone at the table needs to ready up.</p>
@@ -119,12 +162,52 @@
   </main>
 
   <dialog id="rules-dialog">
-    <div class="rules-head"><div><p class="eyebrow">THE ROYAL DECREE</p><h1>How to play</h1></div><button id="close-rules" aria-label="Close rules">×</button></div>
+    <div class="rules-head">
+      <div>
+        <p class="eyebrow">THE ROYAL DECREE</p>
+        <h1>How to play</h1>
+      </div>
+      <button id="close-rules" aria-label="Close rules">×</button>
+    </div>
     <div class="rules-body">
-      <section><h2>The goal</h2><p>Be the last player still in the round, or hold the highest-value card when the deck runs out. The winner receives one token of affection. This online table tracks tokens across rematches.</p></section>
-      <section><h2>A round at a glance</h2><ol><li>Each player receives one secret card. One player begins with a second card.</li><li>On your turn, choose one of your two cards to play face up and resolve its effect.</li><li>Then the next active player draws, and play continues clockwise.</li><li>The round ends immediately when only one player remains. It also ends when fewer than two cards remain after a play; surviving players reveal their hands and the highest value wins. Tied highest values share the win.</li><li>In a two-player round, one card is reserved and three are removed before play.</li></ol></section>
-      <section><h2>Important rules</h2><ul><li>You may not target a player protected by the Handmaid or a player who is out.</li><li>If every legal target is protected, play and discard your card without applying its effect.</li><li>If you hold the Countess together with the King or Prince, you must play the Countess.</li><li>Your Handmaid protection ends at the start of your next turn.</li><li>Cards in hands remain secret unless an effect reveals them to you.</li><li>If a player takes too long, their turn is played automatically.</li></ul></section>
-      <section><h2>The cards</h2><div id="rule-cards" class="rule-cards"></div></section>
+      <section>
+        <h2>The goal</h2>
+        <p>
+          Be the last player still in the round, or hold the highest-value card
+          when the deck runs out. The winner receives one token of affection.
+          This online table tracks tokens across rematches.
+        </p>
+      </section>
+      <section>
+        <h2>A round at a glance</h2>
+        <ol>
+          <li>Each player receives one secret card. One player begins with a second card.</li>
+          <li>On your turn, choose one of your two cards to play face up and resolve its effect.</li>
+          <li>Then the next active player draws, and play continues clockwise.</li>
+          <li>
+            The round ends immediately when only one player remains. It also ends
+            when fewer than two cards remain after a play; surviving players
+            reveal their hands and the highest value wins. Tied highest values
+            share the win.
+          </li>
+          <li>In a two-player round, one card is reserved and three are removed before play.</li>
+        </ol>
+      </section>
+      <section>
+        <h2>Important rules</h2>
+        <ul>
+          <li>You may not target a player protected by the Handmaid or a player who is out.</li>
+          <li>If every legal target is protected, play and discard your card without applying its effect.</li>
+          <li>If you hold the Countess together with the King or Prince, you must play the Countess.</li>
+          <li>Your Handmaid protection ends at the start of your next turn.</li>
+          <li>Cards in hands remain secret unless an effect reveals them to you.</li>
+          <li>If a player takes too long, their turn is played automatically.</li>
+        </ul>
+      </section>
+      <section>
+        <h2>The cards</h2>
+        <div id="rule-cards" class="rule-cards"></div>
+      </section>
     </div>
   </dialog>
 

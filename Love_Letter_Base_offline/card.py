@@ -1,3 +1,5 @@
+"""Card definitions for the offline extended deck."""
+
 CARD_VALUES = {
     "Assassin": 0,
     "Jester": 0,
@@ -24,9 +26,12 @@ class Card:
     val: int = 0
     img: str = ""
 
-    def __init__(self, name):
+    def __init__(self, name: str):
         if name not in CARD_VALUES:
             raise ValueError(f"Unknown card: {name}")
         self.name = name
         self.val = CARD_VALUES[name]
         self.img = f"images/{self.name}.png"
+
+    def __repr__(self) -> str:
+        return f"Card({self.name!r})"

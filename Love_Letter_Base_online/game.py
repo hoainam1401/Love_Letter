@@ -1,37 +1,49 @@
+"""Love Letter round rules for the online standard deck."""
+
+import random
+
 from card import Card
 from card_pile import CardPile
 from player import Player
-import random
+
+TARGET_CARD_NAMES = frozenset({"Priest", "Baron", "Prince", "King"})
+GUESS_CARD_NAMES = frozenset({"Guard"})
+SELF_TARGET_CARD_NAMES = frozenset({"Prince"})
 
 
 class GameInstance:
-    playerList: list[Player]  # FIXED: Removed default [] to avoid shared state
+    playerList: list[Player]
     cardPile: CardPile
-    currPlayer: Player  # current "Player" in round
-    currPlayerIndex: int  # position of "currPlayer"
+    currPlayer: Player
+    currPlayerIndex: int
     playerCount: int
     alivePlayerCount: int
     gameState: str
-    # attributes to track playing card
     selectedCardIndex: int
     selectedTargetIndex: int
     selectedGuess: int
-    valid: int  # track number of valid targets
-    winners: list[str]  # list of winner names
+    valid: int
+    winners: list[str]
     winnerIndexes: list[int]
     reservedCard: Card
     removedCards: list[Card]
     roundResolved: bool
 
-    # these are avaiable in extended edition
-    # jesterPair: tuple
-    # sycophantForced: Player  # the "Player" that must be targeted in the next round
+    def __init__(self, nameList: list[str]):
+        print("----------------------------------------")
+        print("---------WELCOME TO LOVE LETTER---------")
+        print("----------------------------------------")
+        if len(nameList) < 2:
+            raise ValueError("Game requires at least 2 players")
+        if len(nameList) > 4:
+            raise ValueError("Game supports maximum 4 players")
 
-    # choose up to 2 "Player" at a time
-    # maxPlayersChosen = 0
-    # count of currently chosen "Player"
-    # chosenPlayerCount = 0
+        self.playerList = [Player(name) for name in nameList]
+        self.printPlayers()
+        self.resetTable()
+
     def resetTable(self):
+        """Reset all players and cards for a new round."""
         previousWinnerIndexes = [
             index
             for index in getattr(self, "winnerIndexes", [])
@@ -55,81 +67,47 @@ class GameInstance:
         self.deal()
         self.printPlayerHands()
         self.gameState = "WAITING_FOR_CARD"
-        self.selectedCardIndex = -1
-        self.selectedTargetIndex = -1
-        self.selectedGuess = -1
-        self.valid = 0
+        self._clearSelection()
         self.winners = []
         self.winnerIndexes = []
         self.roundResolved = False
 
-    def __init__(self, nameList: list[str]):
-        print("----------------------------------------")
-        print("---------WELCOME TO LOVE LETTER---------")
-        print("----------------------------------------")
-        if len(nameList) < 2:
-            raise ValueError("Game requires at least 2 players")
-        if len(nameList) > 4:
-            raise ValueError("Game supports maximum 4 players")
+    def _clearSelection(self):
+        self.selectedCardIndex = -1
+        self.selectedTargetIndex = -1
+        self.selectedGuess = -1
+        self.valid = 0
 
-        # FIXED: Initialize playerList as instance variable
-        self.playerList = []
-        for name in nameList:
-            self.playerList.append(Player(name))
-        self.printPlayers()
-        self.resetTable()
+    # ---------------- GAME ROUND LOGIC ----------------
 
-    # -------------- GAME ROUND LOGIC ---------------
-
-    # game runs based on user inputs in terminal
     def cardNeedsTarget(self, card: Card) -> bool:
-        """Check if a card requires selecting a target player"""
-        target_cards = [
-            "Assassin",
-            "Jester",
-            "Priest",
-            "Baron",
-            "Sycophant",
-            "Prince",
-            "King",
-            "Dowager Queen",
-        ]
-        return card.name in target_cards
-
-    def cardNeedsTwoTargets(self, card: Card) -> bool:
-        """Check if a card requires selecting 2 target players"""
-        two_target_cards = ["Cardinal", "Baroness"]
-        return card.name in two_target_cards
+        """Return whether the card requires choosing a target player."""
+        return card.name in TARGET_CARD_NAMES
 
     def cardNeedsGuess(self, card: Card) -> bool:
-        """Check if a card requires guessing a number"""
-        return card.name in ["Guard", "Bishop"]
+        """Return whether the card requires guessing a card value."""
+        return card.name in GUESS_CARD_NAMES
 
-    # check if card can target self
     def cardSelfAllowed(self) -> bool:
-        return self.currPlayer.hand[self.selectedCardIndex].name in [
-            "Cardinal",
-            "Baroness",
-            "Sycophant",
-            "Prince",
-        ]
+        """Return whether the selected card may target its own player."""
+        selectedCard = self.currPlayer.hand[self.selectedCardIndex]
+        return selectedCard.name in SELF_TARGET_CARD_NAMES
 
     def isValidTarget(self, playerIndex: int) -> bool:
-        """Check if a player can be targeted"""
+        """Check whether ``playerIndex`` is a legal target for the selection."""
         if playerIndex < 0 or playerIndex >= self.playerCount:
             return False
         target = self.playerList[playerIndex]
-        if target.isProtected:
-            return False
-        if target.isKO:
+        if target.isProtected or target.isKO:
             return False
         if target == self.currPlayer:
             return self.cardSelfAllowed()
         return True
 
-    # -------------- DURING PLAYER TURN ---------------
+    # ---------------- DURING PLAYER TURN ----------------
+
     def selectCard(self, cardIndex: int):
-        """Called when player clicks a card in their hand"""
+        """Handle a player choosing a card from their hand."""
         if self.gameState != "WAITING_FOR_CARD":
             print("Not waiting for card selection!")
             return
@@ -139,71 +117,60 @@ class GameInstance:
             or (
                 self.currPlayer.hasCountess > 0
                 and (self.currPlayer.hasPrince > 0 or self.currPlayer.hasKing > 0)
-                and (self.currPlayer.hand[cardIndex].name != "Countess")
+                and self.currPlayer.hand[cardIndex].name != "Countess"
             )
         ):
             print("Invalid card index!")
             return
 
-        # Store the selection
         self.selectedCardIndex = cardIndex
         card = self.currPlayer.hand[cardIndex]
-        self.valid = 0
-        for i in range(len(self.playerList)):
-            if self.isValidTarget(i):
-                self.valid += 1
-        # Card doesn't need any info or no valid target, play it immediately
+        self.valid = sum(
+            1 for index in range(len(self.playerList)) if self.isValidTarget(index)
+        )
         if (
             not self.cardNeedsGuess(card) and not self.cardNeedsTarget(card)
         ) or self.valid == 0:
+            # Nothing to choose or no legal target: resolve immediately.
             self.executeCardPlay()
         else:
             self.gameState = "WAITING_FOR_TARGET"
             print(f"Card {card.name} needs a target. Select a player.")
 
     def selectTarget(self, playerIndex: int):
-        """Called when player clicks a target player"""
-
+        """Handle a player choosing a target player."""
         if self.gameState != "WAITING_FOR_TARGET":
             print("Not waiting for target selection!")
             return
-
         if not self.isValidTarget(playerIndex):
             print("Invalid target!")
             return
 
-        # Store the selection
         self.selectedTargetIndex = playerIndex
-
-        # Check if we also need a guess
         card = self.currPlayer.hand[self.selectedCardIndex]
         if self.cardNeedsGuess(card):
             self.gameState = "WAITING_FOR_GUESS"
             print("Now guess a number (2-8)")
         else:
-            # We have everything we need
             self.executeCardPlay()
 
     def selectGuess(self, guessNum: int):
-        """Called when player clicks a number button"""
+        """Handle a player choosing a card value to guess."""
         if self.gameState != "WAITING_FOR_GUESS":
             print("Not waiting for guess!")
             return
-
         if guessNum < 2 or guessNum > 8:
             print("Invalid guess! Must be 2-8")
             return
 
-        # Store the selection
         self.selectedGuess = guessNum
-
-        # Now we have everything
         self.executeCardPlay()
 
     def executeCardPlay(self):
-        """Execute the play with all collected information"""
+        """Resolve the current selection and advance to the next player."""
         card = self.currPlayer.hand[self.selectedCardIndex]
-        if self.valid > 0 or not (self.cardNeedsTarget(card) or self.cardNeedsGuess(card)):
+        needsInfo = self.cardNeedsTarget(card) or self.cardNeedsGuess(card)
+        if self.valid > 0 or not needsInfo:
             self.play(
                 self.selectedCardIndex, self.selectedTargetIndex, self.selectedGuess
             )
@@ -211,95 +178,84 @@ class GameInstance:
             self.currPlayer.discard(card)
             print("Card canceled due to no valid target!")
 
-        # Reset selections
-        self.selectedCardIndex = -1
-        self.selectedTargetIndex = -1
-        self.selectedGuess = -1
+        self._clearSelection()
 
-        # Move to next player
         if not self.isEndGame():
             self.nextPlayer()
         else:
             print(f"winning players are: {self.winners}")
             self.gameState = "GAME_ENDED"
-            # Don't auto-restart - let the UI handle it
 
-    def isEndGame(self):
+    def isEndGame(self) -> bool:
+        """Resolve the round winner once and return whether the round ended."""
         if self.roundResolved:
             return True
+
         self.winners = []
         self.winnerIndexes = []
-        # Check if game should end
         game_over = self.alivePlayerCount <= 1 or self.remainingCount() < 2
-
         if not game_over:
             return False
 
-        # Determine winners: sole survivor, or highest surviving hand
         if self.alivePlayerCount == 1:
+            # Sole survivor wins the round.
             for index, player in enumerate(self.playerList):
                 if not player.isKO:
                     self.winners = [player.name]
                     self.winnerIndexes = [index]
         else:
-            max_val = 0
-            for player in self.playerList:
-                if (
-                    not player.isKO
-                    and len(player.hand) > 0
-                    and player.hand[0].val > max_val
-                ):
-                    max_val = player.hand[0].val
+            # Deck exhausted: highest surviving hand value wins (ties share).
+            max_val = max(
+                (
+                    player.hand[0].val
+                    for player in self.playerList
+                    if not player.isKO and player.hand
+                ),
+                default=0,
+            )
             for index, player in enumerate(self.playerList):
-                if (
-                    not player.isKO
-                    and len(player.hand) > 0
-                    and player.hand[0].val == max_val
-                ):
+                if not player.isKO and player.hand and player.hand[0].val == max_val:
                     self.winners.append(player.name)
                     self.winnerIndexes.append(index)
 
-        # Award tokens by index so duplicate display names cannot double-award
+        # Award tokens by index so duplicate display names cannot double-award.
         for index in self.winnerIndexes:
             self.playerList[index].winningTokenCount += 1
         self.roundResolved = True
         return True
 
-    # play a card with extra parameters, provide infomations
-    # to execute card actions correctly
     def play(self, playedCardPosition: int, chosenPlayerPosition: int, guessedNum: int):
+        """Execute a card with its target and guess parameters."""
         playedCard: Card = self.currPlayer.hand[playedCardPosition]
         self.currPlayer.discard(playedCard)
-        # Print appropriate message based on card type
-        if playedCard.name in ["Handmaid", "Countess", "Princess"]:
+        chosenPlayer = (
+            self.playerList[chosenPlayerPosition] if chosenPlayerPosition >= 0 else None
+        )
+
+        if playedCard.name in ("Handmaid", "Countess", "Princess"):
             print(f"Player {self.currPlayer.name} has played {playedCard.name}")
         elif playedCard.name == "Guard":
-            chosenPlayer = self.playerList[chosenPlayerPosition]
             print(
-                f"Player {self.currPlayer.name} has played {playedCard.name} towards {chosenPlayer.name} and guessed {guessedNum}"
+                f"Player {self.currPlayer.name} has played {playedCard.name} "
+                f"towards {chosenPlayer.name} and guessed {guessedNum}"
             )
         else:
-            chosenPlayer = self.playerList[chosenPlayerPosition]
             print(
-                f"Player {self.currPlayer.name} has played {playedCard.name} towards {chosenPlayer.name}"
+                f"Player {self.currPlayer.name} has played {playedCard.name} "
+                f"towards {chosenPlayer.name}"
             )
-        # Execute card effect
+
         if playedCard.name == "Guard":
-            chosenPlayer = self.playerList[chosenPlayerPosition]
             self.eliminate(chosenPlayer, guessedNum)
         elif playedCard.name == "Priest":
-            chosenPlayer = self.playerList[chosenPlayerPosition]
             self.peekHand(chosenPlayer)
         elif playedCard.name == "Baron":
-            chosenPlayer = self.playerList[chosenPlayerPosition]
             self.compare(self.currPlayer, chosenPlayer)
         elif playedCard.name == "Handmaid":
             self.protect(self.currPlayer)
         elif playedCard.name == "Prince":
-            chosenPlayer = self.playerList[chosenPlayerPosition]
             self.discard(chosenPlayer)
         elif playedCard.name == "King":
-            chosenPlayer = self.playerList[chosenPlayerPosition]
             self.swap(self.currPlayer, chosenPlayer)
         elif playedCard.name == "Princess":
             self.KO(self.currPlayer)
@@ -310,13 +266,11 @@ class GameInstance:
         player.hand.append(drawnCard)
         player.syncHandFlags()
 
-    # After starting game, deal for each player 1 card,
-    # the first player gets extra 1 card
     def deal(self):
+        """Deal one card to each player, then a second card to the starter."""
         for player in self.playerList:
             self.draw(player)
         self.draw(self.currPlayer)
-        # self.printPlayerHands()
 
     def nextPlayer(self):
         self.currPlayerIndex = (self.currPlayerIndex + 1) % self.playerCount
@@ -334,56 +288,46 @@ class GameInstance:
 
     def printPlayers(self):
         print("\nPlayers in this game are:")
-        s = ""
-        for player in self.playerList:
-            s += player.name + ", "
-        print(s)
+        print(", ".join(player.name for player in self.playerList))
 
     def printPlayerHands(self):
         print("Player hands are:")
         for index, player in enumerate(self.playerList):
             protected = "(is protected)" if player.isProtected else ""
             ko = "(is KO)" if player.isKO else ""
-            print(f"({index+1}) {player.name} has {player.showCards()}{protected}{ko}")
+            print(
+                f"({index + 1}) {player.name} has {player.showCards()}{protected}{ko}"
+            )
 
-    def remainingCount(self):
+    def remainingCount(self) -> int:
         return len(self.cardPile.cardList)
 
-    # ------------ CARDS LOGIC -----------------
+    # ---------------- CARD EFFECTS ----------------
 
-    # for Guard Card
-    # guess another player's card, if correct,
-    # that player is knocked out of the round
     def eliminate(self, chosenPlayer: Player, guessedNum: int):
+        """Guard: knock out the target when the guessed value matches."""
         if guessedNum == chosenPlayer.hand[0].val:
             self.KO(chosenPlayer)
         else:
             print("Guess not correct!")
 
-    # for Priest Card
-    # peek another player's hand
     def peekHand(self, chosenPlayer: Player):
+        """Priest: reveal the target's hand."""
         print(f"{chosenPlayer.name} has the card {chosenPlayer.hand[0].name}")
 
-    # for Baron Card
-    # compare current player's card with another player
-    # player with lower card is out
     def compare(self, currPlayer: Player, chosenPlayer: Player):
+        """Baron: the player holding the lower card is knocked out."""
         if currPlayer.hand[0].val > chosenPlayer.hand[0].val:
             self.KO(chosenPlayer)
         elif currPlayer.hand[0].val < chosenPlayer.hand[0].val:
             self.KO(currPlayer)
 
-    # for Handmaid Card
-    # protect current player in one round
-    # cannot be targeted by any card
     def protect(self, currPlayer: Player):
+        """Handmaid: the player cannot be targeted until their next turn."""
         currPlayer.isProtected = True
 
-    # for Prince Card
-    # choose a player (including self) to discard
-    # their card and draw a new one
     def discard(self, chosenPlayer: Player):
+        """Prince: force a discard and redraw unless the Princess was discarded."""
         card = chosenPlayer.hand[0]
         chosenPlayer.discard(card)
         if card.name == "Princess":
@@ -391,17 +335,16 @@ class GameInstance:
         else:
             self.draw(chosenPlayer)
 
-    # for King Card
-    # current player swaps hand with another player
     def swap(self, currPlayer: Player, chosenPlayer: Player):
+        """King: swap the current player's hand with another player's hand."""
         temp = currPlayer.hand.copy()
         currPlayer.hand = chosenPlayer.hand.copy()
         chosenPlayer.hand = temp
         currPlayer.syncHandFlags()
         chosenPlayer.syncHandFlags()
 
-    # for Princess Card and other KO cards
     def KO(self, chosenPlayer: Player):
+        """Knock a player out of the round."""
         if chosenPlayer.isKO:
             return
         chosenPlayer.isKO = True
@@ -409,6 +352,5 @@ class GameInstance:
         print(f"Player {chosenPlayer.name} is out of the round!")
 
 
-# play test
 if __name__ == "__main__":
-    gameInstance = GameInstance(["A", "B", "C"])
+    GameInstance(["A", "B", "C"])
