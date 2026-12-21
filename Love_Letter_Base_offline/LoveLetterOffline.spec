@@ -31,7 +31,7 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=["client", "server", "test_game"],
+    excludes=["test_game"],
     noarchive=False,
 )
 pyz = PYZ(a.pure)

@@ -81,6 +81,4 @@ The executable is created at `dist/LoveLetterOffline.exe`.
 | `test_game.py` | Game-rule and AI test suite |
 | `images/` | Card and UI images |
 
-`client.py` and `server.py` are legacy network scripts unused by `main.py` and excluded from the offline EXE.
-
 `build/` and `dist/` are generated output directories. Make changes in the Python source or packaging configuration instead of editing generated files.

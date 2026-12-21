@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import json
+import os
 from pathlib import Path
 import threading
 
@@ -83,6 +84,24 @@ async def index(_request):
     return web.FileResponse(WEB_ROOT / "index.html")
 
 
+async def manifest(_request):
+    return web.FileResponse(
+        WEB_ROOT / "manifest.webmanifest",
+        headers={"Content-Type": "application/manifest+json"},
+    )
+
+
+async def service_worker(_request):
+    return web.FileResponse(
+        WEB_ROOT / "sw.js",
+        headers={
+            "Content-Type": "text/javascript",
+            "Service-Worker-Allowed": "/",
+            "Cache-Control": "no-cache",
+        },
+    )
+
+
 async def health(request):
     try:
         reader, writer = await asyncio.wait_for(
@@ -130,6 +149,8 @@ def create_app(tcp_host="127.0.0.1", tcp_port=21011, game_server=None):
     app.router.add_get("/ws", websocket_bridge)
     app.router.add_get("/health", health)
     app.router.add_get("/api/rooms", public_rooms)
+    app.router.add_get("/manifest.webmanifest", manifest)
+    app.router.add_get("/sw.js", service_worker)
     app.router.add_static("/static", WEB_ROOT, show_index=False)
     app.router.add_static("/images", ROOT / "images", show_index=False)
     app.on_shutdown.append(stop_game_server)
@@ -139,7 +160,12 @@ def create_app(tcp_host="127.0.0.1", tcp_port=21011, game_server=None):
 def main():
     parser = argparse.ArgumentParser(description="Love Letter browser game server")
     parser.add_argument("--host", default="0.0.0.0", help="Website bind address")
-    parser.add_argument("--port", default=8000, type=int, help="Website port")
+    parser.add_argument(
+        "--port",
+        default=int(os.getenv("PORT", "8000")),
+        type=int,
+        help="Website port (defaults to $PORT or 8000)",
+    )
     parser.add_argument("--tcp-port", default=21011, type=int, help="Internal game port")
     parser.add_argument(
         "--external-game-server",

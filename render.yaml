@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: love-letter-online
+    runtime: docker
+    rootDir: Love_Letter_Base_online
+    dockerfilePath: ./Dockerfile
+    plan: free
+    region: frankfurt
+    healthCheckPath: /health
+    autoDeployTrigger: commit

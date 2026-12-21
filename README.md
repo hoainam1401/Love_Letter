@@ -54,7 +54,18 @@ Players only need `LoveLetterOnline.exe` and the address of a running Love Lette
 
 The first player clicks **CREATE ROOM**. Other players use the same server address and room code, then click **JOIN ROOM**. Alternatively, click **QUICK MATCH** to join or create a public table without a room code. When at least two players are connected, the player marked **HOST** clicks **START GAME**.
 
-### Start The Online Server
+#### Deploy The Online Game Once (Recommended For Friends Abroad)
+
+The browser game is an installable web app that can run on a free/low-cost cloud host, so friends only need one link and can install it like an app.
+
+1. Push the repository to GitHub.
+2. In Render, choose **New → Blueprint** and select the repository. It reads the root `render.yaml` and builds `Love_Letter_Base_online/Dockerfile`.
+3. Share the generated `https://....onrender.com` link. Players open it, optionally click **Install app** (or **Add to Home Screen**), and click **Play now — Quick Match** or **Create table**.
+4. For a private game, the host copies the invite link and friends open it to join automatically.
+
+The free Render plan sleeps when idle, so the first visit may take up to a minute; match state is in memory and resets on restart. See the [online game guide](Love_Letter_Base_online/README.md#deploy-online-for-friends-render-free) for Docker and VPS options.
+
+## Start The Online Server Locally
 
 One person must run the server on a computer reachable by every player. A public VPS or a private Tailscale network is recommended for players on different internet connections.
 
@@ -110,10 +121,7 @@ Enter the server address in the game window. The default `127.0.0.1:21011` works
 | --- | --- |
 | [`Love_Letter_Base_offline/`](Love_Letter_Base_offline/README.md) | Offline Pygame game with Balatro-style UI, extended-deck AI, and Windows packaging |
 | [`Love_Letter_Base_online/`](Love_Letter_Base_online/README.md) | TCP server, static browser client, Pygame client, and Windows client packaging |
-| `Love_Letter_Base/` | Separate legacy Pygame/socket implementation |
 | `Screenshots/` | Offline gameplay images, GIF preview, and MP4 clip used by the READMEs |
-
-`Love_Letter_Base_online/Love_Letter_Backend/` and `Love_Letter_Base_online/Love_Letter_Frontend/` are a separate Django/React auth-profile experiment and are not used by the playable browser client.
 
 ## Development Checks
 

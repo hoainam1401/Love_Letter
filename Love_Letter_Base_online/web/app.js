@@ -23,7 +23,7 @@ let pendingCard = null;
 let pendingTarget = null;
 let lastActionSeq = 0;
 let lastRoundNumber = null;
-let actionMode = "join";
+let actionMode = "quick";
 let manualClose = false;
 let reconnectAttempts = 0;
 let reconnectTimer = null;
@@ -33,14 +33,22 @@ let lastRoomMessage = "";
 let actionPending = false;
 let log = [];
 
+function storageFor(key) {
+  return key === STORAGE_NAME ? localStorage : sessionStorage;
+}
 function getStored(key) {
-  try { return sessionStorage.getItem(key); } catch { return null; }
+  try { return storageFor(key).getItem(key); } catch { return null; }
 }
 function setStored(key, value) {
   try {
-    if (value === null) sessionStorage.removeItem(key);
-    else sessionStorage.setItem(key, value);
+    if (value === null) storageFor(key).removeItem(key);
+    else storageFor(key).setItem(key, value);
   } catch { /* private browsing restrictions */ }
+}
+function guestName() {
+  const names = ["Courtier", "Duchess", "Envoy", "Scribe", "Knight", "Countess"];
+  const base = names[Math.floor(Math.random() * names.length)];
+  return `${base} ${Math.floor(100 + Math.random() * 900)}`;
 }
 let sessionToken = getStored(STORAGE_TOKEN);
 if (!sessionToken) {
@@ -261,13 +269,12 @@ function connect(mode, roomCode, nickname, options = {}) {
 $$('#join-form button[type="submit"]').forEach(button => button.addEventListener("click", () => actionMode = button.dataset.mode));
 $("#join-form").addEventListener("submit", event => {
   event.preventDefault();
-  const nickname = $("#nickname").value.trim();
+  let nickname = $("#nickname").value.trim();
   const roomCode = $("#room-code").value.trim().toUpperCase();
-  const mode = actionMode || "join";
+  const mode = actionMode || "quick";
   if (!nickname) {
-    $("#form-error").textContent = "Enter a player name.";
-    $("#nickname").focus();
-    return;
+    nickname = guestName();
+    $("#nickname").value = nickname;
   }
   if (mode !== "quick" && !/^[A-Z0-9]{1,12}$/.test(roomCode)) {
     $("#form-error").textContent = "Enter an alphanumeric room code.";
@@ -281,6 +288,7 @@ $("#join-form").addEventListener("submit", event => {
 
 $("#room-code").addEventListener("input", event => {
   event.target.value = event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  actionMode = event.target.value ? "join" : "quick";
 });
 
 async function refreshRooms() {
@@ -580,17 +588,49 @@ $("#rematch").addEventListener("click", () => {
 });
 
 const inviteRoom = new URLSearchParams(location.search).get("room");
+const inviteCode = inviteRoom
+  ? inviteRoom.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, MAX_ROOM_CODE_LENGTH)
+  : "";
 const savedName = getStored(STORAGE_NAME);
-if (savedName) $("#nickname").value = savedName;
-if (inviteRoom) {
-  $("#room-code").value = inviteRoom.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, MAX_ROOM_CODE_LENGTH);
+$("#nickname").value = savedName || guestName();
+if (inviteCode) {
+  $("#room-code").value = inviteCode;
   actionMode = "join";
 }
-refreshRooms();
 
 const activeRoom = getStored(STORAGE_ROOM);
 if (activeRoom && !inviteRoom && savedName) {
   $("#nickname").value = savedName;
   $("#room-code").value = activeRoom;
   connect("join", activeRoom, savedName);
+} else if (inviteCode && savedName) {
+  connect("join", inviteCode, savedName);
+  refreshRooms();
+} else {
+  if (inviteCode) $("#nickname").focus();
+  refreshRooms();
+}
+
+let installPrompt = null;
+const installButton = $("#install-app");
+window.addEventListener("beforeinstallprompt", event => {
+  event.preventDefault();
+  installPrompt = event;
+  installButton.classList.remove("hidden");
+});
+installButton.addEventListener("click", async () => {
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  await installPrompt.userChoice;
+  installPrompt = null;
+  installButton.classList.add("hidden");
+});
+window.addEventListener("appinstalled", () => {
+  installPrompt = null;
+  installButton.classList.add("hidden");
+});
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => { /* offline support is optional */ });
+  });
 }

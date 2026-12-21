@@ -10,13 +10,12 @@ The main playable online game consists of:
 
 - `server.py`: authoritative game server and room manager
 - `web_server.py`: website server and browser-to-game WebSocket bridge
-- `web/`: responsive static browser client, Balatro-style UI, card hints, and complete game rules
+- `web/`: responsive static browser client (installable PWA), Balatro-style UI, card hints, and complete game rules
+- `Dockerfile`, `render.yaml`, and `requirements-web.txt`: browser/cloud deployment
 - `main.py`: Pygame network client
 - `game.py`, `card.py`, `card_pile.py`, and `player.py`: server-side game rules
 - `gui.py`: online login/lobby screens plus shared presentation loaded from `../Love_Letter_Base_offline/gui.py`
 - `play-public.sh`: helper that starts the website through a temporary Cloudflare quick tunnel
-
-`Love_Letter_Backend/` and `Love_Letter_Frontend/` are a separate Django/React auth-profile experiment and are not used by the playable browser client in `web/`.
 
 Keep `Love_Letter_Base_online/` and `Love_Letter_Base_offline/` next to each other in the repository. The online client will not load its shared GUI if the offline folder is missing or moved.
 
@@ -40,24 +39,30 @@ python web_server.py
 
 Open `http://localhost:8000`. Other devices on the same network can open `http://YOUR-LAN-IP:8000`. The website starts the authoritative game server itself, so do not also run `server.py` on port `21011`.
 
-1. The host enters a name and room code and selects **Create table** (optionally listing it publicly), or selects **Quick match** to join/create a public table.
-2. Other players open the same website, enter the shared code or invite link (`/?room=CODE`), and select **Join table**. Open public tables are listed on the landing page.
-3. The host starts once two to four players are connected.
-4. **How to play** contains setup, round rules, special cases, and every card effect.
+1. Enter a name and click **Play now — Quick Match** to join or open a public table immediately. A suggested name is filled in automatically.
+2. To play privately, the host enters a room code and selects **Create table** (optionally listing it publicly), then shares the **Copy invite link** (`/?room=CODE`).
+3. Friends open the link; if they have played before their saved name joins automatically, otherwise they enter a name and select **Join table**. Open public tables are listed on the landing page.
+4. The host starts once two to four players are connected.
+5. **How to play** contains setup, round rules, special cases, and every card effect.
 
-The browser client reconnects to your seat after a refresh (30-second grace period), supports invite links, hover card hints, clickable target panels, and requires every connected player to ready up before starting a rematch. A turn auto-plays after 90 seconds.
+The browser client can be installed as a standalone app (PWA) from Chrome/Edge's address bar or the **Install app** button, and from Safari via **Add to Home Screen**. It reconnects to your seat after a refresh (30-second grace period), supports invite links, hover card hints, clickable target panels, and requires every connected player to ready up before starting a rematch. A turn auto-plays after 90 seconds.
 
-### Publish The Website
+### Deploy Online For Friends (Render, free)
 
-Run `web_server.py` on a VPS and allow inbound port `8000`, or put it behind a reverse proxy such as Caddy or nginx. A public deployment should use HTTPS; browsers automatically use secure WebSockets when the page is served over HTTPS.
+`render.yaml` at the repository root defines a Docker web service with root directory `Love_Letter_Base_online`. To put the game online once and share one HTTPS link:
 
-For example, to use another public port:
+1. Push this repository to GitHub.
+2. In the Render dashboard, choose **New → Blueprint** and select the repository. Render reads `render.yaml`, builds `Love_Letter_Base_online/Dockerfile`, and deploys the service.
+3. Open the generated `https://....onrender.com` URL. Friends can open it in any browser or install it as an app — no Python, server address, or account needed.
+4. The host selects **Create table**, copies the invite link, and sends it to friends. Everyone on the same link reaches the same server automatically.
 
-```bash
-python web_server.py --port 8080
-```
+Notes:
 
-The health endpoint is available at `/health`. If `server.py` is already running locally, start only the web bridge with:
+- The free Render plan spins down after inactivity, so the first visit may take up to a minute to wake; upgrade to a paid instance for an always-on table. Match state lives in memory in a single process, so run only one instance and expect rooms to reset on redeploy/restart.
+- `web_server.py` reads the platform's `PORT` environment variable automatically (falling back to `8000`). No environment variables or secrets are required.
+- Any Docker host works too: `docker build -t love-letter-online . && docker run -p 8000:8000 love-letter-online`.
+
+To run on a VPS instead, run `web_server.py` behind an HTTPS reverse proxy such as Caddy or nginx. The health endpoint is `/health`. If `server.py` is already running locally, start only the web bridge with:
 
 ```bash
 python web_server.py --external-game-server
@@ -242,7 +247,7 @@ The server address can be entered directly on the login screen. When running fro
 | `LOVE_LETTER_HOST` | `127.0.0.1` | Server IP address or DNS name |
 | `LOVE_LETTER_PORT` | `21011` | Server TCP port |
 
-The standalone `server.py` starts on port `21011`; changing that port requires a small code/configuration change because it has no port flag. In browser mode, `web_server.py --port 8080` changes the website port and `--tcp-port 21012` changes the internal game server port (Pygame clients connecting to that internal server must use the matching port). All clients must agree on the server port.
+The standalone `server.py` starts on port `21011`; changing that port requires a small code/configuration change because it has no port flag. In browser mode, `web_server.py` uses `$PORT` (or `8000`); `--port 8080` overrides the website port and `--tcp-port 21012` changes the internal game server port (Pygame clients connecting to that internal server must use the matching port). All clients must agree on the server port.
 
 ## Troubleshooting
 
@@ -280,8 +285,10 @@ The suite covers deck setup, card effects, duplicate names, idle-connection hand
 | --- | --- |
 | `main.py` | Online Pygame client |
 | `server.py` | TCP room and game server |
-| `web_server.py` | aiohttp website, WebSocket bridge, `/api/rooms`, and `/health` |
-| `web/` | Static Balatro-style browser client |
+| `web_server.py` | aiohttp website, WebSocket bridge, `/api/rooms`, `/health`, PWA manifest/service worker |
+| `web/` | Static Balatro-style browser client (manifest, service worker, icons) |
+| `Dockerfile`, `requirements-web.txt` | Lightweight browser/server container without Pygame |
+| `../render.yaml` | Render Blueprint for one-click cloud deploy |
 | `gui.py` | Online login/lobby screens and shared offline GUI adapter |
 | `play-public.sh` | Temporary Cloudflare quick-tunnel launcher for the website |
 | `LoveLetterOnline.spec` | PyInstaller configuration for the Windows client EXE |

@@ -4,7 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b1220">
+  <meta name="description" content="Play Love Letter online with friends in private rooms or quick match.">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Love Letter">
   <title>Love Letter — Play Online</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/png" href="/static/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
   <link rel="stylesheet" href="/static/style.css">
   <script src="/static/app.js" defer></script>
 </head>
@@ -12,6 +20,7 @@
   <header class="topbar">
     <a class="brand" href="/" aria-label="Love Letter home"><span>LOVE</span> LETTER</a>
     <nav aria-label="Main navigation">
+      <button id="install-app" class="nav-button hidden" type="button">Install app</button>
       <button class="nav-button" data-open-rules>How to play</button>
       <span id="room-badge" class="room-badge hidden"></span>
     </nav>
@@ -22,7 +31,7 @@
       <div class="hero-copy">
         <p class="eyebrow">A GAME OF RISK, DEDUCTION &amp; LUCK</p>
         <h1>Win the heart<br>of the <em>Princess.</em></h1>
-        <p class="intro">Outwit your rivals in a swift battle of deduction. Create a private table, share its code, or jump into a public game from any browser.</p>
+        <p class="intro">Outwit your rivals in a swift battle of deduction. Hit play to join a table instantly, or create a private table and send one invite link to your friends.</p>
         <div class="feature-row" aria-label="Game details">
           <span><b>2–4</b> players</span><span><b>10</b> minutes</span><span><b>8</b> card types</span>
         </div>
@@ -32,19 +41,21 @@
       <form id="join-form" class="join-card">
         <div class="seal">♥</div>
         <p class="form-kicker">ENTER THE PALACE</p>
-        <h2>Join a table</h2>
+        <h2>Play now</h2>
         <label for="nickname">Your name</label>
-        <input id="nickname" name="nickname" maxlength="20" autocomplete="nickname" placeholder="e.g. Juliet" required>
-        <label for="room-code">Room code <small>(not needed for quick match)</small></label>
+        <input id="nickname" name="nickname" maxlength="20" autocomplete="nickname" placeholder="Your name">
+        <button type="submit" class="primary wide quick-match" data-mode="quick">Play now — Quick Match</button>
+        <p id="form-error" class="error" role="alert"></p>
+        <p class="privacy">No account needed. Reloading during a game reconnects you to your seat.</p>
+
+        <div class="divider"><span>or play with friends</span></div>
+        <label for="room-code">Room code</label>
         <input id="room-code" name="roomCode" maxlength="12" pattern="[A-Za-z0-9]*" autocomplete="off" placeholder="e.g. ROSE42">
         <label class="checkbox-label"><input id="public-table" type="checkbox"> List my new table publicly</label>
         <div class="form-actions">
           <button type="submit" class="primary" data-mode="create">Create table</button>
           <button type="submit" class="secondary" data-mode="join">Join table</button>
         </div>
-        <button type="submit" class="secondary wide quick-match" data-mode="quick">Quick match</button>
-        <p id="form-error" class="error" role="alert"></p>
-        <p class="privacy">No account needed. Reloading during a game reconnects you to your seat.</p>
 
         <div class="public-tables">
           <div class="public-head">

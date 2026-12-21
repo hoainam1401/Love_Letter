@@ -1,0 +1,13 @@
+__pycache__
+.venv
+.vscode
+build
+dist
+images/Gemini_Generated_Image_euqqpxeuqqpxeuqq.png
+web-cache
+*.spec
+*.spec.bak
+main.py
+gui.py
+play-public.sh
+test_online.py

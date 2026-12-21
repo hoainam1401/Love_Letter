@@ -1,2 +1,2 @@
-aiohttp==3.13.2
+-r requirements-web.txt
 pygame==2.6.1
